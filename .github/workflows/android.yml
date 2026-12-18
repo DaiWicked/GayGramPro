@@ -1,0 +1,109 @@
+name: Android Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'Gradle task'
+        required: true
+        default: 'assembleAfatDebug'
+        type: choice
+        options:
+          - assembleAfatDebug
+          - assembleAfatRelease
+          - compileAfatDebugJavaWithJavac
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK components
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT" -maxdepth 4 -type f -name sdkmanager 2>/dev/null | sort | tail -1 || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "No cmdline-tools on the runner, bootstrapping them."
+            curl -sSLo /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            rm -rf /tmp/cmdline-tools && unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools
+            mkdir -p "$SDK_ROOT/cmdline-tools/latest"
+            cp -r /tmp/cmdline-tools/cmdline-tools/. "$SDK_ROOT/cmdline-tools/latest/"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "SDK_ROOT=$SDK_ROOT"
+          echo "SDKMANAGER=$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;21.4.7075529" "cmake;3.10.2.4988404"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          ls "$SDK_ROOT/ndk"
+          ls "$SDK_ROOT/cmake"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'build.gradle', 'TMessagesProj/build.gradle', 'TMessagesProj_App/build.gradle', 'gradle.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Prepare signing, google-services and API credentials
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          set -euo pipefail
+          mkdir -p TMessagesProj/config
+          echo "$KEYSTORE_BASE64" | base64 -d > TMessagesProj/config/release.keystore
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > TMessagesProj_App/google-services.json
+          sed -i -E "s/(public static int APP_ID = )[0-9]+;/\1${API_ID};/" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          sed -i -E "s/(public static String APP_HASH = \")[^\"]*\";/\1${API_HASH}\";/" TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          grep -n "APP_ID = \|APP_HASH = " TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java | head -n 2
+          grep -n "package_name" TMessagesProj_App/google-services.json
+
+      - name: Build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GRADLE_OPTS: -Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          TASK="${{ inputs.task || 'assembleAfatDebug' }}"
+          ./gradlew ":TMessagesProj_App:${TASK}" \
+            -PRELEASE_STORE_PASSWORD="$KEYSTORE_PASSWORD" \
+            -PRELEASE_KEY_ALIAS="$KEY_ALIAS" \
+            -PRELEASE_KEY_PASSWORD="$KEY_PASSWORD" \
+            -x lintVitalRelease \
+            --console=plain --stacktrace
+          find TMessagesProj_App/build/outputs -maxdepth 5 -type f 2>/dev/null || true
+
+      - name: Upload APK
+        if: startsWith(inputs.task || 'assembleAfatDebug', 'assemble')
+        uses: actions/upload-artifact@v4
+        with:
+          name: gaygrampro-${{ inputs.task || 'assembleAfatDebug' }}-${{ github.run_number }}
+          path: TMessagesProj_App/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
