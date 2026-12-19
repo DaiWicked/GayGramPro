@@ -737,8 +737,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        items.add(SettingCell.Factory.of(24, 0xFF32C0CE, 0xFF1D9CC6, R.drawable.msg_bot, getString(R.string.ContactSoftwareDeveloper)));
-        items.add(SettingCell.Factory.of(ITEM_ID_DEVICE_INFO, 0xFF55CA47, 0xFF27B434, R.drawable.settings_devices, getString(R.string.DeviceInfoTitle)));
+                items.add(SettingCell.Factory.of(ITEM_ID_DEVICE_INFO, 0xFF55CA47, 0xFF27B434, R.drawable.settings_devices, getString(R.string.DeviceInfoTitle)));
         items.add(SettingCell.Factory.of(ITEM_ID_EXTENSION_FEATURES, 0xFF4F85F6, 0xFF3568E8, R.drawable.msg_customize, getString(R.string.ExtensionFeatures)));
         items.add(UItem.asShadow(null));
 
@@ -842,9 +841,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 18:
                 Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.TelegramFaqUrl));
-                break;
-            case 24:
-                Browser.openUrl(getParentActivity(), "https://t.me/ZSQ888");
                 break;
             case ITEM_ID_DEVICE_INFO:
                 presentFragment(new DeviceInfoActivity());

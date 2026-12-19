@@ -36,7 +36,6 @@ import org.telegram.messenger.ExtensionMediaSettings;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.KeywordMessageFilterManager;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MangoUpdateManager;
 import org.telegram.messenger.MangoSettings;
 import org.telegram.messenger.MangoLegacySettings;
 import org.telegram.messenger.MangoFeatureRegistry;
@@ -90,7 +89,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private static final int ITEM_ID_HIDE_CHANNEL_SEND_AS = 16;
     private static final int ITEM_ID_DEFAULT_HIGH_QUALITY_MEDIA = 17;
     private static final int ITEM_ID_STICKER_MESSAGE_SIZE = 18;
-    private static final int ITEM_ID_MANGO_UPDATE = 19;
     private static final int ITEM_ID_MESSAGE_TEXT_SIZE = 20;
     private static final int ITEM_ID_TABLET_FULL_WIDTH = 21;
     private static final int ITEM_ID_AUTO_TRANSLATE = 22;
@@ -124,7 +122,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private static final int ITEM_ID_SAVE_RECALLED = 50;
     private static final int ITEM_ID_RECALLED_ARCHIVE = 51;
     private static final int ITEM_ID_MESSAGE_ECHO = 52;
-    private static final int ITEM_ID_SCAM_PROTECTION = 53;
     private static final int ITEM_ID_INTERACTION_STATISTICS = 54;
     private static final int ITEM_ID_MESSAGE_MEMORIAL = 55;
     private static final int ITEM_ID_DUPLICATE_FILES = 56;
@@ -135,10 +132,11 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private static final int ITEM_USER_BROADCAST = 92;
     private static final int ITEM_SYNC_SWITCHES = 93, ITEM_SECURITY_CHECK = 94;
     private static final int ITEM_REACTION_CHANNELS = 95, ITEM_REACTION_GROUPS = 96, ITEM_REACTION_PRIVATE = 97;
+    private static final int ITEM_HAPTIC_FEEDBACK = 98;
     private static final int ITEM_COMMON_CLEAR_CACHE = 20001, ITEM_COMMON_PROXY = 20002,
             ITEM_COMMON_ACCOUNT = 20003, ITEM_COMMON_PRIVACY = 20004;
 
-    private static final int ITEM_HISTORY = 80, ITEM_RESET_ALL = 81, ITEM_NOTIFICATION_RULES = 82, ITEM_SCAM_USERS = 83, ITEM_BUILTIN_THEMES = 84;
+    private static final int ITEM_HISTORY = 80, ITEM_RESET_ALL = 81, ITEM_NOTIFICATION_RULES = 82, ITEM_BUILTIN_THEMES = 84;
     private UniversalRecyclerView listView;
     private int category = MangoFeatureRegistry.ALL;
     private String searchQuery = "";
@@ -146,9 +144,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private EditTextBoldCursor searchField;
     private ImageView clearSearchButton;
     private ScrollSlidingTextTabStrip categoryTabs;
-
-    private AlertDialog updateProgressDialog;
-    private final MangoUpdateManager.Listener mangoUpdateListener = this::onMangoUpdateStateChanged;
 
     @Override
     public View createView(Context context) {
@@ -289,7 +284,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
-        MangoUpdateManager.addListener(mangoUpdateListener);
         MangoLegacySettings.initialize(currentAccount);
         MangoLegacySettings.capture(currentAccount);
         AutoReplyManager.getInstance(currentAccount).loadPresetMessageCounts(() -> {
@@ -305,22 +299,21 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     @Override
     public void onPause() {
         super.onPause();
-        MangoUpdateManager.removeListener(mangoUpdateListener);
     }
 
     private int categoryFor(int id) {
         MangoFeatureRegistry.Feature feature = MangoFeatureRegistry.find(id);
         if (feature != null) return feature.category;
         switch (id) {
-            case 1: case 2: case 3: case 4: case 8: case 34: case 41: case 50: case 51: case 53: case ITEM_SCAM_USERS: case ITEM_SECURITY_CHECK:
+            case 1: case 2: case 3: case 4: case 8: case 34: case 41: case 50: case 51: case ITEM_SECURITY_CHECK:
                 return MangoFeatureRegistry.PRIVACY;
             case 12: case 14: case 15: case 17: case 18: case 38: case 43: case 56: case ITEM_DOWNLOAD_RETENTION: case ITEM_DOWNLOAD_SPEED_HUD:
                 return MangoFeatureRegistry.MEDIA;
             case 10: case 27: case 28: case 29: case 30: case 42: case 45: case 46: case 52: case ITEM_REACTION_CHANNELS: case ITEM_REACTION_GROUPS: case ITEM_REACTION_PRIVATE: case ITEM_USER_BROADCAST:
                 return MangoFeatureRegistry.AUTOMATION;
-            case 7: case 9: case 13: case 20: case 21: case 23: case 24: case 25: case 26: case 31: case 32: case 35: case 36: case 39: case 44: case 47: case ITEM_BUILTIN_THEMES: case ITEM_UNIFIED_TAB: case ITEM_UNIFIED_INBOX: case ITEM_RESTRICTION_TITLE:
+            case 7: case 9: case 13: case 20: case 21: case 23: case 24: case 25: case 26: case 31: case 32: case 35: case 36: case 39: case 44: case 47: case ITEM_BUILTIN_THEMES: case ITEM_UNIFIED_TAB: case ITEM_UNIFIED_INBOX: case ITEM_RESTRICTION_TITLE: case ITEM_HAPTIC_FEEDBACK:
                 return MangoFeatureRegistry.APPEARANCE;
-            case 19: case 54: case 55: case 57: case ITEM_HISTORY: case ITEM_RESET_ALL: case ITEM_PERFORMANCE_MONITOR: case ITEM_SYNC_SWITCHES:
+            case 54: case 55: case 57: case ITEM_HISTORY: case ITEM_RESET_ALL: case ITEM_PERFORMANCE_MONITOR: case ITEM_SYNC_SWITCHES:
                 return MangoFeatureRegistry.TOOLS;
             default: return MangoFeatureRegistry.CHAT;
         }
@@ -342,10 +335,11 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         all.add(UItem.asButton(ITEM_USER_BROADCAST, R.drawable.msg_send,
                 getString(R.string.MangoBroadcastTitle), getString(R.string.MangoBroadcastInfo)));
         all.add(UItem.asButton(ITEM_NOTIFICATION_RULES, R.drawable.msg_notifications, getString(R.string.MangoNotificationRules)));
-        all.add(UItem.asButton(ITEM_SCAM_USERS, R.drawable.msg_info, getString(R.string.MangoScamUsers)));
         all.add(UItem.asButton(ITEM_BUILTIN_THEMES, R.drawable.msg_theme, getString(R.string.MangoBuiltinThemes)));
         all.add(UItem.asSwitch(ITEM_SYNC_SWITCHES, getString(R.string.MangoSyncSwitches))
                 .setChecked(org.telegram.messenger.MangoSettingsSync.isEnabled()));
+        all.add(UItem.asSwitch(ITEM_HAPTIC_FEEDBACK, getString(R.string.GayGramHapticFeedbackTitle))
+                .setChecked(org.telegram.ui.haptics.HapticManager.isEnabled()));
         all.add(UItem.asButton(ITEM_SECURITY_CHECK, R.drawable.msg_secret, getString(R.string.MangoSecurityCheck)));
         all.add(UItem.asButton(ITEM_HISTORY, R.drawable.msg_recent, getString(R.string.MangoRecentSettings)));
         all.add(UItem.asButton(ITEM_RESET_ALL, R.drawable.msg_delete, getString(R.string.MangoResetSettings)).red());
@@ -394,6 +388,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 MangoFeatureRegistry.Feature feature = MangoFeatureRegistry.find(item.id);
                 if (feature != null) items.add(UItem.asShadow(getString(feature.description)));
                 else if (item.id == ITEM_SYNC_SWITCHES) items.add(UItem.asShadow(getString(R.string.MangoSyncSwitchesInfo)));
+                else if (item.id == ITEM_HAPTIC_FEEDBACK) items.add(UItem.asShadow(getString(R.string.GayGramHapticFeedbackInfo)));
             }
             items.add(UItem.asShadow(null));
         }
@@ -466,7 +461,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 .setChecked(org.telegram.messenger.RecalledMessagesStore.isEnabled(currentAccount)));
         items.add(UItem.asButton(ITEM_ID_RECALLED_ARCHIVE, R.drawable.msg_archive, getString(R.string.V4RecalledArchive)));
         items.add(UItem.asShadow(getString(R.string.V4RecalledInfo)));
-        items.add(UItem.asButton(ITEM_ID_SCAM_PROTECTION, R.drawable.msg_info, getString(R.string.V4ScamEntry)));
         items.add(UItem.asButton(ITEM_ID_MESSAGE_ECHO, R.drawable.msg_send, getString(R.string.V4MessageEcho)));
         items.add(UItem.asButton(ITEM_ID_INTERACTION_STATISTICS, R.drawable.msg_stats, getString(R.string.V4StatisticsEntry)));
         items.add(UItem.asButton(ITEM_ID_MESSAGE_MEMORIAL, R.drawable.msg_archive, getString(R.string.V4MemorialEntry)));
@@ -550,12 +544,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 R.drawable.msg_premium_uploads,
                 getString(R.string.UploadSpeedBoostTitle),
                 SharedConfig.getUploadSpeedMultiplierText()
-        ));
-        items.add(UItem.asButton(
-                ITEM_ID_MANGO_UPDATE,
-                R.drawable.msg_mini_download,
-                getString(R.string.MangoUpdateTitle),
-                getMangoUpdateSummary()
         ));
         items.add(UItem.asButton(
                 ITEM_ID_CUSTOM_DOWNLOAD_PATH,
@@ -675,6 +663,16 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                         !org.telegram.messenger.MangoSettingsSync.isEnabled());
                 listView.adapter.update(false);
                 return;
+            case ITEM_HAPTIC_FEEDBACK: {
+                boolean hapticEnabled = !org.telegram.ui.haptics.HapticManager.isEnabled();
+                org.telegram.ui.haptics.HapticManager.setEnabled(hapticEnabled);
+                if (hapticEnabled) {
+                    org.telegram.ui.haptics.HapticManager.perform(view,
+                            org.telegram.ui.haptics.HapticIntent.TOGGLE_ON);
+                }
+                listView.adapter.update(false);
+                return;
+            }
             case ITEM_SECURITY_CHECK:
                 presentExtensionPage(new MangoSecurityCheckActivity());
                 return;
@@ -690,9 +688,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             case ITEM_NOTIFICATION_RULES:
                 presentExtensionPage(new MangoNotificationRulesActivity());
                 return;
-            case ITEM_SCAM_USERS:
-                presentExtensionPage(new ScamUsersActivity());
-                return;
             case ITEM_BUILTIN_THEMES:
                 AndroidUtilities.hideKeyboard(searchField);
                 MangoBuiltinThemes.show(this);
@@ -706,9 +701,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 return;
             case ITEM_ID_MESSAGE_ECHO:
                 presentExtensionPage(new MessageEchoActivity());
-                return;
-            case ITEM_ID_SCAM_PROTECTION:
-                presentExtensionPage(new ScamProtectionActivity());
                 return;
             case ITEM_ID_INTERACTION_STATISTICS:
                 presentExtensionPage(new InteractionStatisticsActivity());
@@ -903,9 +895,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 return;
             case ITEM_ID_UPLOAD_SPEED:
                 showUploadSpeedDialog();
-                return;
-            case ITEM_ID_MANGO_UPDATE:
-                showMangoUpdateDialog();
                 return;
             case ITEM_ID_CUSTOM_DOWNLOAD_PATH:
                 showCustomDownloadPathDialog();
@@ -1849,121 +1838,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
         showDialog(builder.create());
-    }
-
-    private String getMangoUpdateSummary() {
-        if (MangoUpdateManager.isChecking()) {
-            return getString(R.string.MangoUpdateChecking);
-        }
-        if (MangoUpdateManager.isDownloading()) {
-            return LocaleController.formatString(R.string.MangoUpdateDownloading, getMangoUpdateProgressPercent());
-        }
-        if (MangoUpdateManager.isDownloaded()) {
-            return getString(R.string.MangoUpdateDownloaded);
-        }
-        if (!TextUtils.isEmpty(MangoUpdateManager.getError())) {
-            return MangoUpdateManager.getError();
-        }
-        String remoteVersion = MangoUpdateManager.getRemoteVersion();
-        if (MangoUpdateManager.isRemoteVersionNewer(remoteVersion)) {
-            return LocaleController.formatString(R.string.MangoUpdateAvailable, remoteVersion, BuildVars.BUILD_VERSION_STRING);
-        }
-        return LocaleController.formatString(R.string.MangoUpdateCurrent, BuildVars.BUILD_VERSION_STRING);
-    }
-
-    private int getMangoUpdateProgressPercent() {
-        return Math.max(0, Math.min(100, Math.round(MangoUpdateManager.getProgress() * 100f)));
-    }
-
-    private void onMangoUpdateStateChanged() {
-        if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
-        }
-        if (updateProgressDialog != null) {
-            int progress = getMangoUpdateProgressPercent();
-            updateProgressDialog.setProgress(progress);
-            updateProgressDialog.setMessage(LocaleController.formatString(R.string.MangoUpdateDownloading, progress));
-            if (!MangoUpdateManager.isDownloading()) {
-                if (MangoUpdateManager.isDownloaded()) {
-                    updateProgressDialog.setMessage(getString(R.string.MangoUpdateDownloaded));
-                    updateProgressDialog.setProgress(100);
-                }
-                if (!TextUtils.isEmpty(MangoUpdateManager.getError())) {
-                    updateProgressDialog.setMessage(MangoUpdateManager.getError());
-                }
-            }
-        }
-    }
-
-    private void showMangoUpdateDialog() {
-        Activity activity = getParentActivity();
-        if (activity == null) {
-            return;
-        }
-        if (MangoUpdateManager.isDownloaded()) {
-            MangoUpdateManager.installDownloadedUpdate(activity);
-            return;
-        }
-        if (MangoUpdateManager.isDownloading()) {
-            showMangoUpdateProgressDialog();
-            return;
-        }
-        if (MangoUpdateManager.isChecking()) {
-            Toast.makeText(activity, getString(R.string.MangoUpdateChecking), Toast.LENGTH_SHORT).show();
-            return;
-        }
-        AlertDialog progressDialog = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER, resourceProvider);
-        showDialog(progressDialog);
-        MangoUpdateManager.checkForUpdates((hasUpdate, remoteVersion, error) -> {
-            try {
-                progressDialog.dismiss();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            if (!TextUtils.isEmpty(error)) {
-                Toast.makeText(activity, error, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            if (!hasUpdate) {
-                Toast.makeText(activity, getString(R.string.MangoUpdateNoUpdate), Toast.LENGTH_SHORT).show();
-                return;
-            }
-            AlertDialog.Builder builder = new AlertDialog.Builder(activity, resourceProvider);
-            builder.setTitle(getString(R.string.MangoUpdateTitle));
-            builder.setMessage(LocaleController.formatString(R.string.MangoUpdateAvailable, remoteVersion, BuildVars.BUILD_VERSION_STRING));
-            builder.setPositiveButton(getString(R.string.MangoUpdateDownload), (dialog, which) -> {
-                MangoUpdateManager.downloadUpdate(activity);
-                showMangoUpdateProgressDialog();
-            });
-            builder.setNegativeButton(getString(R.string.Cancel), null);
-            showDialog(builder.create());
-        });
-    }
-
-    private void showMangoUpdateProgressDialog() {
-        Activity activity = getParentActivity();
-        if (activity == null) {
-            return;
-        }
-        if (updateProgressDialog != null && updateProgressDialog.isShowing()) {
-            onMangoUpdateStateChanged();
-            return;
-        }
-        int progress = getMangoUpdateProgressPercent();
-        AlertDialog dialog = new AlertDialog(activity, AlertDialog.ALERT_TYPE_LOADING, resourceProvider);
-        dialog.setTitle(getString(R.string.MangoUpdateTitle));
-        dialog.setMessage(LocaleController.formatString(R.string.MangoUpdateDownloading, progress));
-        dialog.setProgress(progress);
-        dialog.setNegativeButton(getString(R.string.MangoUpdateBackground), (alertDialog, which) -> {
-            updateProgressDialog = null;
-        });
-        updateProgressDialog = dialog;
-        showDialog(dialog, dismissDialog -> {
-            if (updateProgressDialog == dialog) {
-                updateProgressDialog = null;
-            }
-        });
-        onMangoUpdateStateChanged();
     }
 
     private void openCustomDownloadPathPicker() {

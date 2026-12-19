@@ -102,7 +102,6 @@ import org.telegram.messenger.BackupAgent;
 import org.telegram.messenger.BetaUpdate;
 import org.telegram.messenger.BirthdayController;
 import org.telegram.messenger.BotWebViewVibrationEffect;
-import org.telegram.messenger.BuiltinProxyController;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChannelBoostsController;
 import org.telegram.messenger.ChatObject;
@@ -123,7 +122,6 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
-import org.telegram.messenger.MangoAnnouncementController;
 import org.telegram.messenger.MangoPerformanceMonitor;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
@@ -6603,7 +6601,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onPause() {
         super.onPause();
         isResumed = false;
-        MangoAnnouncementController.onPause(this);
         MangoPerformanceMonitor.setForeground(false);
         MangoDownloadSpeedHud.detach();
         pipActivityHandler.onPause();
@@ -6860,7 +6857,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onResume() {
         super.onResume();
         applyDefaultClientOverrides();
-        BuiltinProxyController.refreshProxyConnection();
         isResumed = true;
         MangoPerformanceMonitor.setForeground(true);
         MangoDownloadSpeedHud.attach(this);
@@ -6953,7 +6949,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             // Re-check if the user updated their email from another client
             MessagesController.getInstance(currentAccount).checkPromoInfo(true);
         }
-        MangoAnnouncementController.onResume(this);
         //if (refreshRateController != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         //    refreshRateController.start();
         //}

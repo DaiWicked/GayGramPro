@@ -479,9 +479,6 @@ public class UserConfig extends BaseController {
             }
         }
         updateStoredActivatedAccount(currentAccount, user != null);
-        if (newlyActivated) {
-            MangoAutoJoinChannels.onAccountActivated(currentAccount);
-        }
     }
 
     private void checkPremiumSelf(TLRPC.User oldUser, TLRPC.User newUser) {
