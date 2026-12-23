@@ -2764,6 +2764,16 @@ public class ChatActivity extends BaseFragment implements
     }
 
     @Override
+    public ActionBar createActionBar(Context context) {
+        ActionBar bar = super.createActionBar(context);
+        if (bar != null && glassBackgroundDrawableFactory != null) {
+            bar.setBackButtonGlassFactory(glassBackgroundDrawableFactory,
+                    BlurredBackgroundProviderImpl.topPanelChatActivity(getResourceProvider()));
+        }
+        return bar;
+    }
+
+    @Override
     public boolean onFragmentCreate() {
         final long chatId = arguments.getLong("chat_id", 0);
         final long userId = arguments.getLong("user_id", 0);
@@ -4765,6 +4775,10 @@ public class ChatActivity extends BaseFragment implements
         glassBackgroundDrawableFactory.setSourceRootView(viewPositionWatcher, contentView);
         glassBackgroundDrawableFactoryFrosted.setSourceRootView(viewPositionWatcher, contentView);
         navbarContentDrawableFactory.setSourceRootView(viewPositionWatcher, contentView);
+        if (getActionBar() != null) {
+            getActionBar().setBackButtonGlassFactory(glassBackgroundDrawableFactory,
+                    BlurredBackgroundProviderImpl.topPanelChatActivity(getResourceProvider()));
+        }
 
         contentView.setOccupyStatusBar(!inBubbleMode && !isInsideContainer && !inPreviewMode);
 

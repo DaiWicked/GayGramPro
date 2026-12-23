@@ -50,8 +50,6 @@ public class Switch extends View {
     private boolean isChecked;
     private Paint paint;
     private Paint paint2;
-    private Paint glassPaint;
-    private Paint glassStrokePaint;
 
     private int drawIconType;
     private float iconProgress = 1.0f;
@@ -105,11 +103,6 @@ public class Switch extends View {
         paint2.setStyle(Paint.Style.STROKE);
         paint2.setStrokeCap(Paint.Cap.ROUND);
         paint2.setStrokeWidth(AndroidUtilities.dp(2));
-
-        glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        glassPaint.setStyle(Paint.Style.FILL);
-        glassStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        glassStrokePaint.setStyle(Paint.Style.STROKE);
 
         setHapticFeedbackEnabled(true);
     }
@@ -379,13 +372,15 @@ public class Switch extends View {
             return;
         }
 
-        int width = AndroidUtilities.dp(35);
-        int trackHeight = AndroidUtilities.dp(20);
-        int x = (getMeasuredWidth() - width) / 2;
-        float y = (getMeasuredHeight() - trackHeight) / 2f;
-        int tx = x + Math.round(AndroidUtilities.dpf2(10f + 15f * progress));
-        int ty = getMeasuredHeight() / 2;
+        final float trackWidth = AndroidUtilities.dpf2(63f);
+        final float trackHeight = AndroidUtilities.dpf2(28f);
+        final float scale = Math.min(getMeasuredWidth() / trackWidth, getMeasuredHeight() / trackHeight);
+        final float offsetX = (getMeasuredWidth() - trackWidth * scale) / 2f;
+        final float offsetY = (getMeasuredHeight() - trackHeight * scale) / 2f;
+        final boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
         final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        final boolean glasmioPalette = (trackColorKey == Theme.key_switchTrack && trackCheckedColorKey == Theme.key_switchTrackChecked)
+                || (trackColorKey == Theme.key_switchTrackBlue && trackCheckedColorKey == Theme.key_switchTrackBlueChecked);
 
 
         int color1;
@@ -425,8 +420,13 @@ public class Switch extends View {
                 colorProgress = progress;
             }
 
-            color1 = processColor(Theme.getColor(trackColorKey, resourcesProvider));
-            color2 = processColor(Theme.getColor(trackCheckedColorKey, resourcesProvider));
+            if (glasmioPalette) {
+                color1 = isDark ? 0xFF59595E : 0xFFC5C5C7;
+                color2 = isDark ? 0xFF30D158 : 0xFF34C759;
+            } else {
+                color1 = processColor(Theme.getColor(trackColorKey, resourcesProvider));
+                color2 = processColor(Theme.getColor(trackCheckedColorKey, resourcesProvider));
+            }
             if (a == 0 && iconDrawable != null && lastIconColor != (isChecked ? color2 : color1)) {
                 iconDrawable.setColorFilter(new PorterDuffColorFilter(lastIconColor = (isChecked ? color2 : color1), PorterDuff.Mode.MULTIPLY));
             }
@@ -448,17 +448,20 @@ public class Switch extends View {
             paint.setColor(color);
             paint2.setColor(color);
 
-            rectF.set(x, y, x + width, y + trackHeight);
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(10f), AndroidUtilities.dpf2(10f), paint);
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(9f), paint);
-            glassStrokePaint.setStrokeWidth(AndroidUtilities.dpf2(0.6f));
-            glassStrokePaint.setColor(isDark ? 0x22FFFFFF : 0x16000000);
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(10f), AndroidUtilities.dpf2(10f), glassStrokePaint);
+            canvasToDraw.save();
+            canvasToDraw.translate(offsetX, offsetY);
+            canvasToDraw.scale(scale, scale);
+            rectF.set(0, 0, trackWidth, trackHeight);
+            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(14f), AndroidUtilities.dpf2(14f), paint);
 
+            int rippleTx = Math.round(AndroidUtilities.dpf2(2f + 18.5f + 22f * (rtl ? 1f - progress : progress)));
+            int rippleTy = Math.round(AndroidUtilities.dpf2(14f));
             if (a == 0 && rippleDrawable != null) {
-                rippleDrawable.setBounds(tx - AndroidUtilities.dp(18), ty - AndroidUtilities.dp(18), tx + AndroidUtilities.dp(18), ty + AndroidUtilities.dp(18));
+                rippleDrawable.setBounds(rippleTx - AndroidUtilities.dp(18), rippleTy - AndroidUtilities.dp(18), rippleTx + AndroidUtilities.dp(18), rippleTy + AndroidUtilities.dp(18));
                 rippleDrawable.draw(canvasToDraw);
-            } else if (a == 1) {
+            }
+            canvasToDraw.restore();
+            if (a == 1) {
                 canvasToDraw.drawBitmap(overlayMaskBitmap, 0, 0, overlayMaskPaint);
             }
         }
@@ -500,13 +503,19 @@ public class Switch extends View {
             alpha = (int) (a1 + (a2 - a1) * colorProgress);
             paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
-            glassStrokePaint.setStrokeWidth(AndroidUtilities.dpf2(0.5f));
-            glassStrokePaint.setColor(isDark ? 0x33FFFFFF : 0x2A000000);
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(7.75f), glassStrokePaint);
-            glassPaint.setColor(isDark ? 0x33FFFFFF : 0x55FFFFFF);
-            canvasToDraw.drawCircle(tx, ty - AndroidUtilities.dpf2(3.4f), AndroidUtilities.dpf2(4.2f), glassPaint);
+            final float thumbProgress = rtl ? 1f - progress : progress;
+            final float thumbLeft = AndroidUtilities.dpf2(2f) + AndroidUtilities.dpf2(22f) * thumbProgress;
+            final float thumbTop = AndroidUtilities.dpf2(2f);
+            final float thumbWidth = AndroidUtilities.dpf2(37f);
+            final float thumbHeight = AndroidUtilities.dpf2(24f);
+            canvasToDraw.save();
+            canvasToDraw.translate(offsetX, offsetY);
+            canvasToDraw.scale(scale, scale);
+            rectF.set(thumbLeft, thumbTop, thumbLeft + thumbWidth, thumbTop + thumbHeight);
+            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(12f), AndroidUtilities.dpf2(12f), paint);
 
+            int tx = Math.round(thumbLeft + thumbWidth / 2f);
+            int ty = Math.round(thumbTop + thumbHeight / 2f);
             if (a == 0) {
                 if (iconDrawable != null) {
                     iconDrawable.setBounds(tx - iconDrawable.getIntrinsicWidth() / 2, ty - iconDrawable.getIntrinsicHeight() / 2, tx + iconDrawable.getIntrinsicWidth() / 2, ty + iconDrawable.getIntrinsicHeight() / 2);
@@ -544,6 +553,7 @@ public class Switch extends View {
                     canvasToDraw.restore();
                 }
             }
+            canvasToDraw.restore();
             if (a == 1) {
                 canvasToDraw.drawBitmap(overlayMaskBitmap, 0, 0, overlayMaskPaint);
             }

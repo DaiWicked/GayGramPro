@@ -42,10 +42,10 @@ public final class GlassBackButtonDrawable extends Drawable {
         }
         cachedDiameter = diameter;
         cachedDark = dark;
-        final int fillTop = dark ? 0x3AFFFFFF : 0xE8FFFFFF;
-        final int fillBottom = dark ? 0x1AFFFFFF : 0xA8FFFFFF;
-        final int strokeTop = dark ? 0x4DFFFFFF : 0xFFFFFFFF;
-        final int strokeBottom = dark ? 0x14FFFFFF : 0x26000000;
+        final int fillTop = dark ? 0x4DFFFFFF : 0xF0FFFFFF;
+        final int fillBottom = dark ? 0x26FFFFFF : 0xB8FFFFFF;
+        final int strokeTop = dark ? 0x80FFFFFF : 0xFFFFFFFF;
+        final int strokeBottom = dark ? 0x24FFFFFF : 0x30000000;
         fillShader = new LinearGradient(0, -diameter / 2f, 0, diameter / 2f,
                 new int[]{fillTop, fillBottom}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
         strokeShader = new LinearGradient(0, -diameter / 2f, 0, diameter / 2f,
@@ -60,7 +60,7 @@ public final class GlassBackButtonDrawable extends Drawable {
         }
         final float cx = bounds.exactCenterX();
         final float cy = bounds.exactCenterY();
-        final float radius = AndroidUtilities.dpf2(20f);
+        final float radius = AndroidUtilities.dpf2(22f);
         final int diameter = Math.round(radius * 2f);
         ensureShaders(diameter);
 
