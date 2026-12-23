@@ -1,7 +1,7 @@
 package org.telegram.ui.Components.liquid;
 
-import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewConfiguration;
 import org.telegram.messenger.AndroidUtilities;
 

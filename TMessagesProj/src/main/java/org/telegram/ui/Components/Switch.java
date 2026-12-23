@@ -186,15 +186,6 @@ public class Switch extends View {
         postDelayed(unliftRunnable, 0L);
     }
 
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-        removeCallbacks(unliftRunnable);
-        if (pressSpring != null) pressSpring.stop();
-        pressHeld = false;
-        pressDragging = false;
-    }
-
     private int resolveCardColor() {
         ViewParent parent = getParent();
         while (parent instanceof android.view.View) {
@@ -376,6 +367,10 @@ public class Switch extends View {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attachedToWindow = false;
+        removeCallbacks(unliftRunnable);
+        if (pressSpring != null) pressSpring.stop();
+        pressHeld = false;
+        pressDragging = false;
     }
 
     public void setOnCheckedChangeListener(OnCheckedChangeListener listener) {
