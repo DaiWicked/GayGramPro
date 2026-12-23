@@ -47,6 +47,7 @@ public class NotificationsCheckCell extends FrameLayout {
     private int currentHeight;
     private boolean animationsEnabled;
     private Theme.ResourcesProvider resourcesProvider;
+    private org.telegram.ui.Components.liquid.SwitchTouchForwarder switchTouchForwarder;
 
     public NotificationsCheckCell(Context context) {
         this(context, 21, 70, false, null);
@@ -114,10 +115,22 @@ public class NotificationsCheckCell extends FrameLayout {
         checkBox.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
         addView(checkBox, LayoutHelper.createFrame(63, 40, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 21, 0, 21, 0));
         checkBox.setFocusable(false);
+        setClipChildren(false);
     }
 
     public Switch getCheckBox() {
         return checkBox;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (switchTouchForwarder == null && checkBox != null) {
+            switchTouchForwarder = new org.telegram.ui.Components.liquid.SwitchTouchForwarder(checkBox);
+        }
+        if (switchTouchForwarder != null && switchTouchForwarder.onDispatchTouchEvent(ev)) {
+            return true;
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     protected int processColor(int color) {
