@@ -591,8 +591,13 @@ public class Switch extends View {
                 colorProgress = progress;
             }
 
-            color1 = Theme.getColor(thumbColorKey, resourcesProvider);
-            color2 = processColor(Theme.getColor(thumbCheckedColorKey, resourcesProvider));
+            if (glasmioPalette) {
+                color1 = 0xFFFFFFFF;
+                color2 = 0xFFFFFFFF;
+            } else {
+                color1 = Theme.getColor(thumbColorKey, resourcesProvider);
+                color2 = processColor(Theme.getColor(thumbCheckedColorKey, resourcesProvider));
+            }
             r1 = Color.red(color1);
             r2 = Color.red(color2);
             g1 = Color.green(color1);
@@ -654,8 +659,8 @@ public class Switch extends View {
                     }
                 }
                 if (press < 0.999f) {
-                    int white = Theme.getColor(thumbCheckedColorKey, resourcesProvider);
-                    int white2 = blendColors(thumbColorKey != 0 ? Theme.getColor(thumbColorKey, resourcesProvider) : white, white, colorProgress);
+                    int white = 0xFFFFFFFF;
+                    int white2 = glasmioPalette ? white : blendColors(thumbColorKey != 0 ? Theme.getColor(thumbColorKey, resourcesProvider) : white, white, colorProgress);
                     paint.setColor(white2);
                     paint.setAlpha(Math.round(255 * (1f - press)));
                     canvasToDraw.drawRoundRect(thumbLeft, thumbTop, thumbLeft + thumbWidth, thumbTop + thumbHeight,
