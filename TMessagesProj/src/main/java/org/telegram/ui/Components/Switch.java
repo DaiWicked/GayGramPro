@@ -50,6 +50,8 @@ public class Switch extends View {
     private boolean isChecked;
     private Paint paint;
     private Paint paint2;
+    private Paint glassPaint;
+    private Paint glassStrokePaint;
 
     private int drawIconType;
     private float iconProgress = 1.0f;
@@ -103,6 +105,11 @@ public class Switch extends View {
         paint2.setStyle(Paint.Style.STROKE);
         paint2.setStrokeCap(Paint.Cap.ROUND);
         paint2.setStrokeWidth(AndroidUtilities.dp(2));
+
+        glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        glassPaint.setStyle(Paint.Style.FILL);
+        glassStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        glassStrokePaint.setStyle(Paint.Style.STROKE);
 
         setHapticFeedbackEnabled(true);
     }
@@ -372,12 +379,13 @@ public class Switch extends View {
             return;
         }
 
-        int width = AndroidUtilities.dp(31);
-        int thumb = AndroidUtilities.dp(20);
+        int width = AndroidUtilities.dp(35);
+        int trackHeight = AndroidUtilities.dp(20);
         int x = (getMeasuredWidth() - width) / 2;
-        float y = (getMeasuredHeight() - AndroidUtilities.dpf2(14)) / 2;
-        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
+        float y = (getMeasuredHeight() - trackHeight) / 2f;
+        int tx = x + Math.round(AndroidUtilities.dpf2(10f + 15f * progress));
         int ty = getMeasuredHeight() / 2;
+        final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
 
 
         int color1;
@@ -440,9 +448,12 @@ public class Switch extends View {
             paint.setColor(color);
             paint2.setColor(color);
 
-            rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            rectF.set(x, y, x + width, y + trackHeight);
+            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(10f), AndroidUtilities.dpf2(10f), paint);
+            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(9f), paint);
+            glassStrokePaint.setStrokeWidth(AndroidUtilities.dpf2(0.6f));
+            glassStrokePaint.setColor(isDark ? 0x22FFFFFF : 0x16000000);
+            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(10f), AndroidUtilities.dpf2(10f), glassStrokePaint);
 
             if (a == 0 && rippleDrawable != null) {
                 rippleDrawable.setBounds(tx - AndroidUtilities.dp(18), ty - AndroidUtilities.dp(18), tx + AndroidUtilities.dp(18), ty + AndroidUtilities.dp(18));
@@ -490,6 +501,11 @@ public class Switch extends View {
             paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 
             canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            glassStrokePaint.setStrokeWidth(AndroidUtilities.dpf2(0.5f));
+            glassStrokePaint.setColor(isDark ? 0x33FFFFFF : 0x2A000000);
+            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(7.75f), glassStrokePaint);
+            glassPaint.setColor(isDark ? 0x33FFFFFF : 0x55FFFFFF);
+            canvasToDraw.drawCircle(tx, ty - AndroidUtilities.dpf2(3.4f), AndroidUtilities.dpf2(4.2f), glassPaint);
 
             if (a == 0) {
                 if (iconDrawable != null) {

@@ -87,6 +87,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
     public ImageView backButtonImageView;
     private BackupImageView avatarSearchImageView;
     private Drawable backButtonDrawable;
+    private Drawable backButtonGlassDrawable;
     private final SimpleTextView[] titleTextView = new SimpleTextView[2];
     private SimpleTextView subtitleTextView;
     private SimpleTextView additionalSubtitleTextView;
@@ -194,9 +195,10 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
         }
         backButtonImageView = new ImageView(getContext());
         backButtonImageView.setScaleType(ImageView.ScaleType.CENTER);
-        backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsBackgroundColor));
+        setBackButtonBackground(itemsBackgroundColor);
         backButtonImageView.setPadding(dp(1), 0, 0, 0);
         addView(backButtonImageView, LayoutHelper.createFrame(54, 54, Gravity.LEFT | Gravity.TOP));
+        org.telegram.ui.Components.ScaleStateListAnimator.apply(backButtonImageView, 0.08f, 1.5f);
 
         backButtonImageView.setOnClickListener(v -> {
             if (!actionModeVisible && isSearchFieldVisible) {
@@ -208,6 +210,18 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
             }
         });
         backButtonImageView.setContentDescription(LocaleController.getString(R.string.AccDescrGoBack));
+    }
+
+    private void setBackButtonBackground(int selectorColor) {
+        if (backButtonImageView == null) {
+            return;
+        }
+        if (backButtonGlassDrawable == null) {
+            backButtonGlassDrawable = new org.telegram.ui.Components.GlassBackButtonDrawable();
+        }
+        Drawable selector = Theme.createSelectorDrawable(selectorColor);
+        backButtonImageView.setBackgroundDrawable(new android.graphics.drawable.LayerDrawable(
+                new Drawable[]{selector, backButtonGlassDrawable}));
     }
 
     public Drawable getBackButtonDrawable() {
@@ -827,7 +841,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
                 if (drawable instanceof BackDrawable) {
                     ((BackDrawable) drawable).setRotation(1, true);
                 }
-                backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsActionModeBackgroundColor));
+                setBackButtonBackground(itemsActionModeBackgroundColor);
             }
         } else {
             actionMode.setAlpha(1.0f);
@@ -891,7 +905,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
                 if (drawable instanceof BackDrawable) {
                     ((BackDrawable) drawable).setRotation(1, false);
                 }
-                backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsActionModeBackgroundColor));
+                setBackButtonBackground(itemsActionModeBackgroundColor);
             }
         }
     }
@@ -1001,7 +1015,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
             if (drawable instanceof BackDrawable) {
                 ((BackDrawable) drawable).setRotation(0, true);
             }
-            backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsBackgroundColor));
+            setBackButtonBackground(itemsBackgroundColor);
         }
     }
 
@@ -1646,18 +1660,14 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
         if (isActionMode) {
             itemsActionModeBackgroundColor = color;
             if (actionModeVisible) {
-                if (backButtonImageView != null) {
-                    backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsActionModeBackgroundColor));
-                }
+                setBackButtonBackground(itemsActionModeBackgroundColor);
             }
             if (actionMode != null) {
                 actionMode.updateItemsBackgroundColor();
             }
         } else {
             itemsBackgroundColor = color;
-            if (backButtonImageView != null) {
-                backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsBackgroundColor));
-            }
+            setBackButtonBackground(itemsBackgroundColor);
             if (menu != null) {
                 menu.updateItemsBackgroundColor();
             }
