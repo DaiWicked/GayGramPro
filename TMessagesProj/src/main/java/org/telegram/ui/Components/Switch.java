@@ -123,12 +123,15 @@ public class Switch extends View {
 
         setHapticFeedbackEnabled(true);
         pressSpring = new org.telegram.ui.Components.liquid.GlassSpring(spring -> {
-            pressProgress = spring.getValue();
+            float nv = spring.getValue();
+            if (pressProgress == 0f && nv > 0.01f) android.util.Log.d("GlasmioSwitch", "spring first tick v=" + nv);
+            pressProgress = nv;
             invalidate();
         });
     }
 
     public void beginGlasmioPress() {
+        android.util.Log.d("GlasmioSwitch", "beginPress");
         pressHeld = true;
         pressStartTime = SystemClock.uptimeMillis();
         dragTotalDx = 0f;
