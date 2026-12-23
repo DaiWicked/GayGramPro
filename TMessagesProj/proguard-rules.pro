@@ -1,3 +1,16 @@
+# Android 16 / compileSdk 37 removed FingerprintManager from the compile classpath while legacy
+# Telegram fingerprint compat code still references it behind runtime SDK checks.
+-dontwarn android.hardware.fingerprint.FingerprintManager
+
+# Glass UI bridge crosses three modules (TMessagesProj_App registers it, TMessagesProj calls it,
+# glass-ui implements Compose screens). R8 otherwise drops the interface/registry implementation
+# and folds GlassUiRegistry.get() to null, making Release silently fall back to the native page.
+-keep interface org.telegram.ui.glass.GlassUiBridge { *; }
+-keep class org.telegram.ui.glass.GlassUiRegistry { *; }
+-keep class org.telegram.ui.glass.ExtensionCenterHost { *; }
+-keep class org.telegram.ui.glass.ExtensionItemModel { *; }
+-keep class org.gaygram.glass.** { *; }
+
 -keep public class com.google.android.gms.* { public *; }
 -keepnames @com.google.android.gms.common.annotation.KeepName class *
 -keepclassmembernames class * {

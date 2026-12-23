@@ -1,0 +1,648 @@
+package org.gaygram.glass
+
+import android.graphics.Bitmap
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import io.github.neoruaa.glasmio.core.GlassColors
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.IosPageHorizontalPadding
+import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.core.LocalGroupedListBackgroundAlpha
+import io.github.neoruaa.glasmio.core.glasmioColorScheme
+import kotlin.math.roundToInt
+import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.GlasmioBackdropProvider
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.glass.glassBackdropSource
+import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.glass.scrollEdgeContentFade
+import io.github.neoruaa.glasmio.glass.trackBackdropPosition
+import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.preference.GlasmioPreferenceGroupTitle
+import io.github.neoruaa.glasmio.preference.GlasmioSwitchPreference
+import io.github.neoruaa.glasmio.scaffold.rememberGlasmioFlingBehavior
+import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdgeState
+import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
+import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioTopBar
+import kotlinx.coroutines.delay
+import org.telegram.ui.glass.ExtensionCenterHost
+import org.telegram.ui.glass.ExtensionItemModel
+
+/**
+ * Extension center rebuilt as a Glasmio page with a real liquid-glass control layer:
+ *  - fixed header: glass back button (static ambient backdrop) + one glass panel holding the
+ *    transparent search field and category pills, so the panel stays visible while the list scrolls,
+ *  - the scrolling ambient backdrop + grouped list are the single pageBackdrop source, bounded to
+ *    the top control band (no full-page capture),
+ *  - grouped list rows stay solid for readability and skip per-row switch lens shaders,
+ *  - the glass panel is a sibling of the recorded layer, never inside it.
+ */
+@Composable
+fun ExtensionCenterScreen(host: ExtensionCenterHost) {
+    val dark = host.isDarkTheme()
+    val accentColor = Color(host.getAccentColor())
+    val colorScheme = remember(dark, accentColor) { glasmioColorScheme(isDark = dark, accent = accentColor) }
+
+    GlasmioTheme(isDark = dark, colorScheme = colorScheme) {
+        val colors = LocalGlassColors.current
+        var query by remember { mutableStateOf("") }
+        var category by remember { mutableIntStateOf(host.getInitialCategory()) }
+        var models by remember { mutableStateOf(host.loadItems("", category)) }
+        var initialLoadDone by remember { mutableStateOf(false) }
+        var reloadToken by remember { mutableIntStateOf(0) }
+        var appliedQuery by remember { mutableStateOf("") }
+        val listState = rememberLazyListState()
+        val scrollEdge = rememberGlasmioHeaderScrollEdgeState(listState)
+        val blurActive by remember { derivedStateOf { scrollEdge.value > 0f } }
+
+        LaunchedEffect(query, category, reloadToken) {
+            // models already holds the initial host.loadItems("", category) result.
+            if (!initialLoadDone) {
+                initialLoadDone = true
+                return@LaunchedEffect
+            }
+            val target = query.trim()
+            if (target != appliedQuery) {
+                delay(60L)
+            }
+            models = host.loadItems(target, category)
+            appliedQuery = target
+        }
+
+        LaunchedEffect(category) {
+            if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+                listState.scrollToItem(0)
+            }
+        }
+
+        val sections = remember(models) { groupExtensionModels(models) }
+
+        val headerInsets = WindowInsets.statusBars
+        val headerTop = headerInsets.asPaddingValues().calculateTopPadding()
+        val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val density = LocalDensity.current
+        var overlayHeightPx by remember { mutableIntStateOf(0) }
+        val overlayHeight = if (overlayHeightPx > 0) {
+            with(density) { overlayHeightPx.toDp() }
+        } else {
+            headerTop + 174.dp
+        }
+        val contentTop = overlayHeight + 10.dp
+        val contentBottom = 28.dp + 24.dp + navigationBottom
+        // Only the top band behind the fixed glass control panel is captured into pageBackdrop;
+        // the list itself draws normally below it.
+        val captureHeight = overlayHeight + 10.dp
+        val headerHeight = headerTop + 62.dp
+        val fadeTop = (overlayHeight - 48.dp).coerceAtLeast(headerTop)
+        val toolbarBackdrop = rememberLayerBackdrop()
+        val pageBackdrop = rememberLayerBackdrop()
+        val toolbarAmbient = remember(dark) {
+            Brush.verticalGradient(
+                if (dark) {
+                    listOf(Color(0xFF111E33), Color(0xFF0B1220))
+                } else {
+                    listOf(Color(0xFFE3EFFF), Color(0xFFEEF3FA))
+                }
+            )
+        }
+
+        CompositionLocalProvider(
+            LocalGroupedListBackgroundAlpha provides if (dark) 0.86f else 0.90f
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Static ambient strip for the glass back button only. Recording just the top
+                // header strip avoids drawing a second full-screen ambient bitmap while still
+                // giving the button colour to refract; it never records the scrolling list.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(headerHeight + 40.dp)
+                        .align(Alignment.TopCenter)
+                        .layerBackdrop(toolbarBackdrop, reuseContent = true)
+                        .trackBackdropPosition(toolbarBackdrop)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(toolbarAmbient)
+                    )
+                }
+
+                // The single page backdrop source: ambient backdrop + scrolling grouped list.
+                // Glasmio 0.1.7 exposes bounded capture only through glassBackdropSource()
+                // (public layerBackdrop overloads cannot pass maxCaptureHeight).
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .glassBackdropSource(pageBackdrop, maxCaptureHeight = captureHeight)
+                        .trackBackdropPosition(pageBackdrop)
+                ) {
+                    AmbientBackdrop(dark = dark)
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .imePadding()
+                            .scrollEdgeContentFade(
+                                progress = { scrollEdge.value },
+                                headerHeight = overlayHeight,
+                                headerTop = fadeTop,
+                            ),
+                        contentPadding = PaddingValues(
+                            start = IosPageHorizontalPadding,
+                            top = contentTop,
+                            end = IosPageHorizontalPadding,
+                            bottom = contentBottom,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        flingBehavior = rememberGlasmioFlingBehavior(),
+                    ) {
+                        items(
+                            items = sections,
+                            key = { section -> section.key },
+                            contentType = { "section" },
+                        ) { section ->
+                            ExtensionSectionView(
+                                section = section,
+                                colors = colors,
+                                accentColor = accentColor,
+                                onItemClick = { item ->
+                                    host.onItemClick(item)
+                                    reloadToken++
+                                },
+                                onHaptic = { type -> host.performHaptic(type) },
+                            )
+                        }
+
+                        if (sections.isEmpty()) {
+                            item(key = "extension_empty", contentType = "empty") {
+                                Text(
+                                    text = "没有匹配的扩展功能",
+                                    style = IosTypography.subheadline,
+                                    color = colors.secondaryContent,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Top progressive blur over the same bounded pageBackdrop; matches the previous
+                // GlasmioPageBody look while reusing the capture that also feeds the glass panel.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(overlayHeight)
+                        .align(Alignment.TopCenter)
+                        .progressiveBlurBackdrop(
+                            backdrop = pageBackdrop,
+                            active = blurActive,
+                            alpha = { scrollEdge.value },
+                        )
+                )
+
+                // Fixed control layer: sibling of the recorded page, never part of its subtree.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .onSizeChanged { overlayHeightPx = it.height }
+                        .windowInsetsPadding(headerInsets)
+                ) {
+                    GlasmioBackdropProvider(toolbarBackdrop) {
+                        GlasmioTopBar(
+                            title = host.getTitle(),
+                            modifier = Modifier.fillMaxWidth(),
+                            collapseProgress = 1f,
+                            navigation = {
+                                GlasmioIconButton({
+                                        host.performHaptic(ExtensionCenterHost.HAPTIC_TICK)
+                                        host.onNavigateBack()
+                                    }) {
+                                    SfIcon(
+                                        systemName = "chevron.left",
+                                        contentDescription = "返回",
+                                        modifier = Modifier.offset(x = (-2).dp),
+                                        mirrored = true,
+                                    )
+                                }
+                            },
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = IosPageHorizontalPadding,
+                                end = IosPageHorizontalPadding,
+                                top = 4.dp,
+                                bottom = 10.dp,
+                            )
+                    ) {
+                        // The only scrolling-content glass consumer: search + categories live
+                        // inside one continuous glass panel, with transparent controls so the
+                        // liquid material stays visible behind the text.
+                        GlasmioBackdropProvider(pageBackdrop) {
+                            GlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(26.dp),
+                                material = NavigationGlassMaterial.RegularSmall,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    ExtensionSearchField(
+                                        value = query,
+                                        onValueChange = { query = it },
+                                        colors = colors,
+                                        onClearHaptic = { host.performHaptic(ExtensionCenterHost.HAPTIC_TICK) },
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .background(
+                                                colors.content.copy(
+                                                    alpha = if (dark) 0.10f else 0.08f,
+                                                )
+                                            )
+                                    )
+                                    CategoryChips(
+                                        host = host,
+                                        selected = category,
+                                        accentColor = accentColor,
+                                        colors = colors,
+                                        onSelected = { category = it },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    colors: GlassColors,
+    onClearHaptic: () -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SfIcon(
+            systemName = "magnifyingglass",
+            contentDescription = null,
+            size = 17.dp,
+            tint = colors.secondaryContent,
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(
+                    text = "搜索扩展功能",
+                    style = IosTypography.body,
+                    color = colors.tertiaryContent,
+                    maxLines = 1,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = IosTypography.body.copy(
+                    color = colors.content,
+                    fontWeight = FontWeight.Medium,
+                ),
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clickable {
+                        onClearHaptic()
+                        onValueChange("")
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                SfIcon(
+                    systemName = "xmark",
+                    contentDescription = "清除",
+                    size = 15.dp,
+                    tint = colors.secondaryContent,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryChips(
+    host: ExtensionCenterHost,
+    selected: Int,
+    accentColor: Color,
+    colors: GlassColors,
+    onSelected: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(end = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (index in 0 until host.getCategoryCount()) {
+            val isSelected = index == selected
+            val pillShape = RoundedCornerShape(50)
+            val chipBg = if (isSelected) accentColor.copy(alpha = 0.20f) else Color.Transparent
+            val chipBorder = if (isSelected) accentColor.copy(alpha = 0.48f) else Color.Transparent
+            val chipText = if (isSelected) accentColor else colors.content.copy(alpha = 0.80f)
+            Box(
+                modifier = Modifier
+                    .background(chipBg, pillShape)
+                    .border(1.dp, chipBorder, pillShape)
+                    .clickable {
+                        host.performHaptic(ExtensionCenterHost.HAPTIC_TICK)
+                        onSelected(index)
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = host.getCategoryLabel(index),
+                    color = chipText,
+                    style = IosTypography.subheadline,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionSectionView(
+    section: ExtensionSection,
+    colors: GlassColors,
+    accentColor: Color,
+    onItemClick: (ExtensionItemModel) -> Unit,
+    onHaptic: (Int) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (section.header.isNotEmpty()) {
+            GlasmioPreferenceGroupTitle(section.header)
+        }
+        if (section.rows.isNotEmpty()) {
+            // Rows stay solid; only switches enable the native control-lens shader so the
+            // liquid thumb keeps its refraction while scrolling.
+            val switchAppearance = LocalGlassAppearance.current.copy(liquidGlassEnabled = true)
+            GlasmioGroupedList {
+                    section.rows.forEachIndexed { index, item ->
+                        val showTopSeparator = index > 0
+                        when (item.type) {
+                            ExtensionItemModel.TYPE_SWITCH -> {
+                                CompositionLocalProvider(
+                                    LocalGlassAppearance provides switchAppearance
+                                ) {
+                                    GlasmioSwitchPreference(
+                                        title = {
+                                            Text(
+                                                text = item.text,
+                                                style = IosTypography.body,
+                                                color = if (item.red) colors.destructive else colors.content,
+                                            )
+                                        },
+                                        description = item.subtext.takeIf { it.isNotEmpty() },
+                                        checked = item.checked,
+                                        onCheckedChange = { newChecked ->
+                                            onHaptic(
+                                                if (newChecked) ExtensionCenterHost.HAPTIC_TOGGLE_ON
+                                                else ExtensionCenterHost.HAPTIC_TOGGLE_OFF
+                                            )
+                                            onItemClick(item)
+                                        },
+                                        showTopSeparator = showTopSeparator,
+                                        rowClickable = true,
+                                        switchContentDescription = item.text,
+                                    )
+                                }
+                            }
+                            else -> {
+                                GlasmioListRow(
+                                    title = item.text,
+                                    subtitle = item.subtext.takeIf { it.isNotEmpty() },
+                                    detail = item.value.takeIf { it.isNotEmpty() },
+                                    onClick = {
+                                        onHaptic(ExtensionCenterHost.HAPTIC_TICK)
+                                        onItemClick(item)
+                                    },
+                                    showTopSeparator = showTopSeparator,
+                                    titleColor = when {
+                                        item.red -> colors.destructive
+                                        item.accent -> accentColor
+                                        else -> Color.Unspecified
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+        }
+        if (section.footer.isNotEmpty()) {
+            GlasmioGroupedTableFooter(section.footer)
+        }
+    }
+}
+
+@Composable
+private fun AmbientBackdrop(dark: Boolean) {
+    // The page layer is re-recorded on every scroll frame, so keep the backdrop as one cheap
+    // bitmap blit instead of rebuilding six full-screen gradient shaders per frame.
+    val backdrop = remember(dark) { createAmbientBackdropBitmap(dark) }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawImage(
+            image = backdrop,
+            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+        )
+    }
+}
+
+private fun createAmbientBackdropBitmap(dark: Boolean, width: Int = 360, height: Int = 800): ImageBitmap {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val w = width.toFloat()
+    val h = height.toFloat()
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    if (dark) {
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(0xFF111E33.toInt(), 0xFF0B1220.toInt(), 0xFF07090E.toInt()),
+            floatArrayOf(0f, 0.32f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, w, h, paint)
+        drawAmbientGlow(canvas, paint, 0x992563EB.toInt(), w * 0.08f, h * 0.09f, w * 0.86f)
+        drawAmbientGlow(canvas, paint, 0x807C3AED.toInt(), w * 0.96f, h * 0.13f, w * 0.74f)
+        drawAmbientGlow(canvas, paint, 0x590EA5E9.toInt(), w * 0.18f, h * 0.55f, w * 0.62f)
+        drawAmbientGlow(canvas, paint, 0x4714B8A6.toInt(), w * 0.92f, h * 0.82f, w * 0.72f)
+        drawAmbientGlow(canvas, paint, 0x405F6BFF.toInt(), w * 0.50f, h * 0.30f, w * 0.55f)
+    } else {
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(0xFFE3EFFF.toInt(), 0xFFEEF3FA.toInt(), 0xFFF7F8FB.toInt()),
+            floatArrayOf(0f, 0.34f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, w, h, paint)
+        drawAmbientGlow(canvas, paint, 0x9989C2FF.toInt(), w * 0.08f, h * 0.08f, w * 0.86f)
+        drawAmbientGlow(canvas, paint, 0x80B9A7FF.toInt(), w * 0.96f, h * 0.14f, w * 0.72f)
+        drawAmbientGlow(canvas, paint, 0x6699F6E4.toInt(), w * 0.16f, h * 0.56f, w * 0.62f)
+        drawAmbientGlow(canvas, paint, 0x59FDE68A.toInt(), w * 0.94f, h * 0.84f, w * 0.68f)
+        drawAmbientGlow(canvas, paint, 0x4D7DD3FC.toInt(), w * 0.52f, h * 0.30f, w * 0.55f)
+    }
+    return bitmap.asImageBitmap()
+}
+
+private fun drawAmbientGlow(
+    canvas: android.graphics.Canvas,
+    paint: Paint,
+    color: Int,
+    centerX: Float,
+    centerY: Float,
+    radius: Float,
+) {
+    paint.shader = RadialGradient(
+        centerX, centerY, radius,
+        intArrayOf(color, color and 0x00FFFFFF),
+        floatArrayOf(0f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    canvas.drawCircle(centerX, centerY, radius, paint)
+}
+
+private data class ExtensionSection(
+    val key: String,
+    val header: String,
+    val rows: List<ExtensionItemModel>,
+    val footer: String,
+)
+
+private fun groupExtensionModels(models: List<ExtensionItemModel>): List<ExtensionSection> {
+    val result = mutableListOf<ExtensionSection>()
+    var header = ""
+    var footer = ""
+    val rows = mutableListOf<ExtensionItemModel>()
+    var sectionIndex = 0
+
+    fun flush() {
+        if (header.isNotEmpty() || rows.isNotEmpty() || footer.isNotEmpty()) {
+            val anchorId = rows.firstOrNull()?.id ?: 0
+            val key = "sec_${sectionIndex}_${anchorId}_${header.hashCode()}"
+            result.add(ExtensionSection(key, header, rows.toList(), footer))
+            sectionIndex++
+            header = ""
+            footer = ""
+            rows.clear()
+        }
+    }
+
+    for (item in models) {
+        when (item.type) {
+            ExtensionItemModel.TYPE_HEADER -> {
+                flush()
+                header = item.text
+            }
+            ExtensionItemModel.TYPE_SHADOW -> {
+                if (item.text.isNotEmpty()) {
+                    footer = if (footer.isEmpty()) item.text else "$footer\n${item.text}"
+                }
+            }
+            else -> rows.add(item)
+        }
+    }
+    flush()
+    return result
+}

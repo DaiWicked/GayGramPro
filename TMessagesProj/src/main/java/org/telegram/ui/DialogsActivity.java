@@ -275,7 +275,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private static final boolean TMP_DISABLE_TOPICS_TWO_COLUMNS = false;
 
-    public static final int MAIN_TABS_HEIGHT = 56;
+    public static final int MAIN_TABS_HEIGHT = 58;
     public static final int MAIN_TABS_MARGIN = 8;
     public static final int MAIN_TABS_HEIGHT_WITH_MARGINS = MAIN_TABS_HEIGHT + MAIN_TABS_MARGIN * 2;
     public static final int FILTER_TABS_HEIGHT = 36;
@@ -3959,6 +3959,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPage.addView(viewPage.progressView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
 
             viewPage.listView = new DialogsRecyclerView(context, viewPage);
+            org.telegram.ui.haptics.ScrollEdgeHaptics.attach(viewPage.listView);
             viewPage.listView.addEdgeEffectListener(() -> viewPage.listView.postOnAnimation(this::blur3_InvalidateBlur));
             viewPage.scroller = new RecyclerListViewScroller(viewPage.listView);
             viewPage.listView.setAllowStopHeaveOperations(true);
@@ -13461,9 +13462,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 });
             }
             io.addGap();
-            io.add(R.drawable.msg_help, getString(R.string.FeedbackSupportChannel), () -> {
-                MessagesController.getInstance(currentAccount).openByUserName("ZSQ888", DialogsActivity.this, 1);
-            });
             ActionBarMenuSubItem hideOnlineItem = io.addChecked();
             hideOnlineItem.checkView.setDrawUnchecked(true);
             hideOnlineItem.setText(getString(R.string.HideOnlineStatus));

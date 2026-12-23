@@ -110,6 +110,7 @@ import org.telegram.ui.Components.InstantCameraView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
+import org.telegram.ui.Components.OobeAmbientDrawable;
 import org.telegram.ui.Components.Paint.PersistColorPalette;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerListView;
@@ -168,6 +169,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private ImageLocation uploadingImageLocation;
 
     private FrameLayout topView;
+    private OobeAmbientDrawable topBackground;
     private FrameLayout avatarContainer;
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
@@ -368,6 +370,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         });
         iBlur3Capture = new ViewGroupPartRenderer(listView, contentView, listView::drawChild);
         listView.addEdgeEffectListener(() -> listView.postOnAnimation(this::blur3_InvalidateBlur));
+
+        // Full-bleed ambient gradient behind the list so the status bar / top inset is covered.
+        topBackground = new OobeAmbientDrawable();
+        View oobeBackgroundView = new View(context);
+        oobeBackgroundView.setBackground(topBackground);
+        contentView.addView(oobeBackgroundView, new FrameLayout.LayoutParams(
+                LayoutHelper.MATCH_PARENT,
+                AndroidUtilities.statusBarHeight + dp(200),
+                Gravity.TOP));
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
         actionBarBackground = new View(context) {
@@ -560,6 +571,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         actionBar.setTitleColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         actionBar.setItemsColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), false);
         contentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+        if (topBackground != null) {
+            topBackground.updateColors(Theme.isCurrentThemeDark(), getThemedColor(Theme.key_windowBackgroundGray));
+        }
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
@@ -737,8 +751,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        items.add(SettingCell.Factory.of(24, 0xFF32C0CE, 0xFF1D9CC6, R.drawable.msg_bot, getString(R.string.ContactSoftwareDeveloper)));
-        items.add(SettingCell.Factory.of(ITEM_ID_DEVICE_INFO, 0xFF55CA47, 0xFF27B434, R.drawable.settings_devices, getString(R.string.DeviceInfoTitle)));
+                items.add(SettingCell.Factory.of(ITEM_ID_DEVICE_INFO, 0xFF55CA47, 0xFF27B434, R.drawable.settings_devices, getString(R.string.DeviceInfoTitle)));
         items.add(SettingCell.Factory.of(ITEM_ID_EXTENSION_FEATURES, 0xFF4F85F6, 0xFF3568E8, R.drawable.msg_customize, getString(R.string.ExtensionFeatures)));
         items.add(UItem.asShadow(null));
 
@@ -842,9 +855,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 18:
                 Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.TelegramFaqUrl));
-                break;
-            case 24:
-                Browser.openUrl(getParentActivity(), "https://t.me/ZSQ888");
                 break;
             case ITEM_ID_DEVICE_INFO:
                 presentFragment(new DeviceInfoActivity());

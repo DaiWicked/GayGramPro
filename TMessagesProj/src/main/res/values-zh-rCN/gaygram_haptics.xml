@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="GayGramHapticFeedbackTitle">触感反馈</string>
+    <string name="GayGramHapticFeedbackInfo">列表拖到顶部或底部边缘时轻咔哒一下。跟随系统触感反馈开关。</string>
+</resources>

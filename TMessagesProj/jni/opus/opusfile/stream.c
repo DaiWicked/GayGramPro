@@ -99,7 +99,11 @@ static int op_fseek(void *_stream,opus_int64 _offset,int _whence){
 #else
   /*This function actually conforms to the SUSv2 and POSIX.1-2001, so we prefer
      it except on Windows.*/
+#if defined(__ANDROID__) && __ANDROID_API__ < 24
+  return fseek((FILE *)_stream,(long)_offset,_whence);
+#else
   return fseeko((FILE *)_stream,(off_t)_offset,_whence);
+#endif
 #endif
 }
 
@@ -114,7 +118,11 @@ static opus_int64 op_ftell(void *_stream){
 #else
   /*This function actually conforms to the SUSv2 and POSIX.1-2001, so we prefer
      it except on Windows.*/
+#if defined(__ANDROID__) && __ANDROID_API__ < 24
+  return ftell((FILE *)_stream);
+#else
   return ftello((FILE *)_stream);
+#endif
 #endif
 }
 

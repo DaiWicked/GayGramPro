@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">芒果客户端</string>
-    <string name="AppNameBeta">芒果客户端</string>
+    <string name="AppName">GayGramPro</string>
+    <string name="AppNameBeta">GayGramPro</string>
     <string name="LanguageName">English</string>
     <string name="English">English</string>
     <string name="LanguageNameInEnglish">English</string>
@@ -2464,18 +2464,6 @@
     <string name="UploadSpeedBoostTitle">Upload speed</string>
     <string name="UploadSpeedBoostInfo">Increase concurrent requests per file and concurrent uploads. Actual speeds depend on your uplink, proxy quality and Telegram server limits.</string>
     <string name="UploadSpeedBoostApplied">Upload speed setting changed to %1$s</string>
-    <string name="MangoUpdateTitle">Check for updates</string>
-    <string name="MangoUpdateChecking">Checking...</string>
-    <string name="MangoUpdateCurrent">Current version %1$s</string>
-    <string name="MangoUpdateAvailable">Version %1$s is available. Current version: %2$s. Update now?</string>
-    <string name="MangoUpdateNoUpdate">You are using the latest version</string>
-    <string name="MangoUpdateDownload">Update now</string>
-    <string name="MangoUpdateDownloading">Downloading %1$d%%</string>
-    <string name="MangoUpdateDownloaded">Download completed, click to install</string>
-    <string name="MangoUpdateBackground">Background update</string>
-    <string name="MangoUpdateCheckFailed">Failed to check for updates, please try again later</string>
-    <string name="MangoUpdateDownloadFailed">Failed to download the update package, please try again later</string>
-    <string name="MangoUpdateInstallFailed">Unable to open the installer</string>
     <string name="CustomDownloadPathTitle">Custom download path</string>
     <string name="CustomDownloadPathDefault">Default path</string>
     <string name="CustomDownloadPathHint">Enter the full path of the folder</string>
@@ -2690,7 +2678,6 @@
     <string name="KeywordFilterSummaryDisabled">Off</string>
     <string name="KeywordFilterSummaryEnabled">%1$d keywords, %2$d whitelist</string>
     <string name="KeywordFilterEnable">Enable keyword blocking</string>
-    <string name="KeywordFilterRemoteUpdates">Update blocked keywords from the cloud</string>
     <string name="KeywordFilterEnableInfo">Messages containing blocked keywords will be hidden in private chats, groups, and channels. Recent blocked records are kept below for 3 hours.</string>
     <string name="KeywordFilterKeywords">Blocked keywords</string>
     <string name="KeywordFilterAddKeyword">Add blocked keyword</string>
@@ -2960,19 +2947,6 @@
     <string name="UseProxySponsor">Proxy sponsor</string>
     <string name="UseProxySponsorInfo">This channel is shown by your proxy server. To remove this channel from your chat list, disable the proxy in Telegram Settings.</string>
     <string name="UseProxyInfo">SOCKS5 proxy settings.</string>
-    <string name="BuiltinProxyRemoteSourceTitle">Proxy subscription URL</string>
-    <string name="BuiltinProxyRemoteSourceHint">Enter https://example.com/proxy.txt</string>
-    <string name="BuiltinProxyRemoteSourceEmpty">Not configured</string>
-    <string name="BuiltinProxyRemoteSourceConfigured">Configured</string>
-    <string name="BuiltinProxyRemoteSourceInfo">The app includes a proxy subscription source. Tap Update subscription to fetch the latest list immediately. The app also checks every 30 minutes. Your choice to disable the proxy or use a different proxy is respected.</string>
-    <string name="BuiltinProxyRemoteSourceInvalid">Enter a valid HTTP or HTTPS URL</string>
-    <string name="BuiltinProxyRemoteRefreshTitle">Update subscription</string>
-    <string name="BuiltinProxyRemoteRefreshAction">Tap to fetch</string>
-    <string name="BuiltinProxyRemoteRefreshLoading">Fetching…</string>
-    <string name="BuiltinProxyRemoteRefreshHealthy">The subscription is up to date</string>
-    <string name="BuiltinProxyRemoteRefreshCompleted">Subscription updated</string>
-    <string name="BuiltinProxyRemoteRefreshFailed">Could not update the subscription. Try again later.</string>
-    <string name="BuiltinProxyRemoteRefreshMissing">No subscription source configured</string>
     <string name="UseProxyTelegramInfo">MTProto proxy settings.</string>
     <string name="UseProxyTelegramInfo2">This proxy may display a sponsored channel in your chat list. This doesn\'t reveal any of your Telegram traffic.</string>
     <string name="UseProxyForCalls">Use proxy for calls</string>

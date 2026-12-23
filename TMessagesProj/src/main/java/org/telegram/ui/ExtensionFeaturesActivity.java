@@ -36,7 +36,6 @@ import org.telegram.messenger.ExtensionMediaSettings;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.KeywordMessageFilterManager;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MangoUpdateManager;
 import org.telegram.messenger.MangoSettings;
 import org.telegram.messenger.MangoLegacySettings;
 import org.telegram.messenger.MangoFeatureRegistry;
@@ -61,11 +60,17 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
+import org.telegram.ui.glass.ExtensionCenterHost;
+import org.telegram.ui.glass.ExtensionItemModel;
+import org.telegram.ui.glass.GlassUiBridge;
+import org.telegram.ui.glass.GlassUiRegistry;
 import org.telegram.ui.Stars.StarsController;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 
 public class ExtensionFeaturesActivity extends BaseFragment {
 
@@ -90,7 +95,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private static final int ITEM_ID_HIDE_CHANNEL_SEND_AS = 16;
     private static final int ITEM_ID_DEFAULT_HIGH_QUALITY_MEDIA = 17;
     private static final int ITEM_ID_STICKER_MESSAGE_SIZE = 18;
-    private static final int ITEM_ID_MANGO_UPDATE = 19;
     private static final int ITEM_ID_MESSAGE_TEXT_SIZE = 20;
     private static final int ITEM_ID_TABLET_FULL_WIDTH = 21;
     private static final int ITEM_ID_AUTO_TRANSLATE = 22;
@@ -124,7 +128,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private static final int ITEM_ID_SAVE_RECALLED = 50;
     private static final int ITEM_ID_RECALLED_ARCHIVE = 51;
     private static final int ITEM_ID_MESSAGE_ECHO = 52;
-    private static final int ITEM_ID_SCAM_PROTECTION = 53;
     private static final int ITEM_ID_INTERACTION_STATISTICS = 54;
     private static final int ITEM_ID_MESSAGE_MEMORIAL = 55;
     private static final int ITEM_ID_DUPLICATE_FILES = 56;
@@ -135,10 +138,12 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private static final int ITEM_USER_BROADCAST = 92;
     private static final int ITEM_SYNC_SWITCHES = 93, ITEM_SECURITY_CHECK = 94;
     private static final int ITEM_REACTION_CHANNELS = 95, ITEM_REACTION_GROUPS = 96, ITEM_REACTION_PRIVATE = 97;
+    private static final int ITEM_HAPTIC_FEEDBACK = 98;
+    private static final int ITEM_LIQUID_GLASS = 99;
     private static final int ITEM_COMMON_CLEAR_CACHE = 20001, ITEM_COMMON_PROXY = 20002,
             ITEM_COMMON_ACCOUNT = 20003, ITEM_COMMON_PRIVACY = 20004;
 
-    private static final int ITEM_HISTORY = 80, ITEM_RESET_ALL = 81, ITEM_NOTIFICATION_RULES = 82, ITEM_SCAM_USERS = 83, ITEM_BUILTIN_THEMES = 84;
+    private static final int ITEM_HISTORY = 80, ITEM_RESET_ALL = 81, ITEM_NOTIFICATION_RULES = 82, ITEM_BUILTIN_THEMES = 84;
     private UniversalRecyclerView listView;
     private int category = MangoFeatureRegistry.ALL;
     private String searchQuery = "";
@@ -146,12 +151,31 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private EditTextBoldCursor searchField;
     private ImageView clearSearchButton;
     private ScrollSlidingTextTabStrip categoryTabs;
-
-    private AlertDialog updateProgressDialog;
-    private final MangoUpdateManager.Listener mangoUpdateListener = this::onMangoUpdateStateChanged;
+    private GlassUiBridge glassUiBridge;
+    private ExtensionCenterHost composeHost;
+    private View composeGlassView;
 
     @Override
     public View createView(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            GlassUiBridge bridge = GlassUiRegistry.get();
+            if (bridge != null && bridge.isSupported()) {
+                // The Compose page owns the whole screen, including the title bar and status-bar inset.
+                actionBar.setAddToContainer(false);
+                actionBar.setVisibility(View.GONE);
+                glassUiBridge = bridge;
+                MangoLegacySettings.initialize(currentAccount);
+                standardSearch = new ProfileActivity.SearchAdapter(this, context) {
+                    @Override
+                    public void notifyDataSetChanged() {
+                    }
+                };
+                composeHost = new ComposeHost();
+                composeGlassView = bridge.createExtensionCenterView(context, composeHost);
+                return fragmentView = composeGlassView;
+            }
+        }
+
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
         actionBar.setTitle(getString(R.string.ExtensionFeatures));
@@ -238,7 +262,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 category = page;
                 searchField.setText("");
                 searchField.clearFocus();
-                AndroidUtilities.hideKeyboard(searchField);
+                if (searchField != null) AndroidUtilities.hideKeyboard(searchField);
                 categoryTabs.selectTabWithId(page, 1f);
                 if (listView != null) { listView.adapter.update(false); listView.scrollToPosition(0); }
             }
@@ -273,7 +297,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         });
         searchField.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                AndroidUtilities.hideKeyboard(searchField);
+                if (searchField != null) AndroidUtilities.hideKeyboard(searchField);
                 searchField.clearFocus();
                 return true;
             }
@@ -289,38 +313,36 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
-        MangoUpdateManager.addListener(mangoUpdateListener);
         MangoLegacySettings.initialize(currentAccount);
         MangoLegacySettings.capture(currentAccount);
         AutoReplyManager.getInstance(currentAccount).loadPresetMessageCounts(() -> {
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
+            if (listView != null) listView.adapter.update(false);
         }
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        MangoUpdateManager.removeListener(mangoUpdateListener);
     }
 
     private int categoryFor(int id) {
         MangoFeatureRegistry.Feature feature = MangoFeatureRegistry.find(id);
         if (feature != null) return feature.category;
         switch (id) {
-            case 1: case 2: case 3: case 4: case 8: case 34: case 41: case 50: case 51: case 53: case ITEM_SCAM_USERS: case ITEM_SECURITY_CHECK:
+            case 1: case 2: case 3: case 4: case 8: case 34: case 41: case 50: case 51: case ITEM_SECURITY_CHECK:
                 return MangoFeatureRegistry.PRIVACY;
             case 12: case 14: case 15: case 17: case 18: case 38: case 43: case 56: case ITEM_DOWNLOAD_RETENTION: case ITEM_DOWNLOAD_SPEED_HUD:
                 return MangoFeatureRegistry.MEDIA;
             case 10: case 27: case 28: case 29: case 30: case 42: case 45: case 46: case 52: case ITEM_REACTION_CHANNELS: case ITEM_REACTION_GROUPS: case ITEM_REACTION_PRIVATE: case ITEM_USER_BROADCAST:
                 return MangoFeatureRegistry.AUTOMATION;
-            case 7: case 9: case 13: case 20: case 21: case 23: case 24: case 25: case 26: case 31: case 32: case 35: case 36: case 39: case 44: case 47: case ITEM_BUILTIN_THEMES: case ITEM_UNIFIED_TAB: case ITEM_UNIFIED_INBOX: case ITEM_RESTRICTION_TITLE:
+            case 7: case 9: case 13: case 20: case 21: case 23: case 24: case 25: case 26: case 31: case 32: case 35: case 36: case 39: case 44: case 47: case ITEM_BUILTIN_THEMES: case ITEM_UNIFIED_TAB: case ITEM_UNIFIED_INBOX: case ITEM_RESTRICTION_TITLE: case ITEM_HAPTIC_FEEDBACK: case ITEM_LIQUID_GLASS:
                 return MangoFeatureRegistry.APPEARANCE;
-            case 19: case 54: case 55: case 57: case ITEM_HISTORY: case ITEM_RESET_ALL: case ITEM_PERFORMANCE_MONITOR: case ITEM_SYNC_SWITCHES:
+            case 54: case 55: case 57: case ITEM_HISTORY: case ITEM_RESET_ALL: case ITEM_PERFORMANCE_MONITOR: case ITEM_SYNC_SWITCHES:
                 return MangoFeatureRegistry.TOOLS;
             default: return MangoFeatureRegistry.CHAT;
         }
@@ -342,10 +364,15 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         all.add(UItem.asButton(ITEM_USER_BROADCAST, R.drawable.msg_send,
                 getString(R.string.MangoBroadcastTitle), getString(R.string.MangoBroadcastInfo)));
         all.add(UItem.asButton(ITEM_NOTIFICATION_RULES, R.drawable.msg_notifications, getString(R.string.MangoNotificationRules)));
-        all.add(UItem.asButton(ITEM_SCAM_USERS, R.drawable.msg_info, getString(R.string.MangoScamUsers)));
         all.add(UItem.asButton(ITEM_BUILTIN_THEMES, R.drawable.msg_theme, getString(R.string.MangoBuiltinThemes)));
         all.add(UItem.asSwitch(ITEM_SYNC_SWITCHES, getString(R.string.MangoSyncSwitches))
                 .setChecked(org.telegram.messenger.MangoSettingsSync.isEnabled()));
+        all.add(UItem.asSwitch(ITEM_HAPTIC_FEEDBACK, getString(R.string.GayGramHapticFeedbackTitle))
+                .setChecked(org.telegram.ui.haptics.HapticManager.isEnabled()));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            all.add(UItem.asButton(ITEM_LIQUID_GLASS, R.drawable.msg_theme,
+                    getString(R.string.GayGramLiquidGlassTitle)));
+        }
         all.add(UItem.asButton(ITEM_SECURITY_CHECK, R.drawable.msg_secret, getString(R.string.MangoSecurityCheck)));
         all.add(UItem.asButton(ITEM_HISTORY, R.drawable.msg_recent, getString(R.string.MangoRecentSettings)));
         all.add(UItem.asButton(ITEM_RESET_ALL, R.drawable.msg_delete, getString(R.string.MangoResetSettings)).red());
@@ -394,6 +421,8 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 MangoFeatureRegistry.Feature feature = MangoFeatureRegistry.find(item.id);
                 if (feature != null) items.add(UItem.asShadow(getString(feature.description)));
                 else if (item.id == ITEM_SYNC_SWITCHES) items.add(UItem.asShadow(getString(R.string.MangoSyncSwitchesInfo)));
+                else if (item.id == ITEM_HAPTIC_FEEDBACK) items.add(UItem.asShadow(getString(R.string.GayGramHapticFeedbackInfo)));
+                else if (item.id == ITEM_LIQUID_GLASS) items.add(UItem.asShadow(getString(R.string.GayGramLiquidGlassInfo)));
             }
             items.add(UItem.asShadow(null));
         }
@@ -420,7 +449,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                                 .setNegativeButton(getString(R.string.Cancel), null)
                                 .setPositiveButton(getString(R.string.MangoResetNow), (second, button) -> {
                                     MangoLegacySettings.reset(currentAccount);
-                                    listView.adapter.update(false);
+                                    if (listView != null) listView.adapter.update(false);
                                     Toast.makeText(getParentActivity(), getString(R.string.MangoResetDone), Toast.LENGTH_LONG).show();
                                 }).create()), 150)).create());
     }
@@ -466,7 +495,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 .setChecked(org.telegram.messenger.RecalledMessagesStore.isEnabled(currentAccount)));
         items.add(UItem.asButton(ITEM_ID_RECALLED_ARCHIVE, R.drawable.msg_archive, getString(R.string.V4RecalledArchive)));
         items.add(UItem.asShadow(getString(R.string.V4RecalledInfo)));
-        items.add(UItem.asButton(ITEM_ID_SCAM_PROTECTION, R.drawable.msg_info, getString(R.string.V4ScamEntry)));
         items.add(UItem.asButton(ITEM_ID_MESSAGE_ECHO, R.drawable.msg_send, getString(R.string.V4MessageEcho)));
         items.add(UItem.asButton(ITEM_ID_INTERACTION_STATISTICS, R.drawable.msg_stats, getString(R.string.V4StatisticsEntry)));
         items.add(UItem.asButton(ITEM_ID_MESSAGE_MEMORIAL, R.drawable.msg_archive, getString(R.string.V4MemorialEntry)));
@@ -552,12 +580,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 SharedConfig.getUploadSpeedMultiplierText()
         ));
         items.add(UItem.asButton(
-                ITEM_ID_MANGO_UPDATE,
-                R.drawable.msg_mini_download,
-                getString(R.string.MangoUpdateTitle),
-                getMangoUpdateSummary()
-        ));
-        items.add(UItem.asButton(
                 ITEM_ID_CUSTOM_DOWNLOAD_PATH,
                 R.drawable.menu_storage_path,
                 getString(R.string.CustomDownloadPathTitle),
@@ -636,13 +658,13 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private void onItemClick(UItem item, View view, int position, float x, float y) {
         if (item.object instanceof ProfileActivity.SearchAdapter.SearchResult) {
             ((ProfileActivity.SearchAdapter.SearchResult) item.object).open(getParentLayout());
-            AndroidUtilities.hideKeyboard(searchField);
+            if (searchField != null) AndroidUtilities.hideKeyboard(searchField);
             return;
         }
         MangoFeatureRegistry.Feature feature = MangoFeatureRegistry.find(item.id);
         if (feature != null) {
             MangoSettings.setBoolean(currentAccount, feature.key, !MangoSettings.getBoolean(currentAccount, feature.key));
-            listView.adapter.update(false);
+            if (listView != null) listView.adapter.update(false);
             return;
         }
         MessagesController controller = getMessagesController();
@@ -673,8 +695,35 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             case ITEM_SYNC_SWITCHES:
                 org.telegram.messenger.MangoSettingsSync.setEnabled(currentAccount,
                         !org.telegram.messenger.MangoSettingsSync.isEnabled());
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
                 return;
+            case ITEM_HAPTIC_FEEDBACK: {
+                boolean hapticEnabled = !org.telegram.ui.haptics.HapticManager.isEnabled();
+                if (!hapticEnabled) {
+                    org.telegram.ui.haptics.HapticManager.perform(view,
+                            org.telegram.ui.haptics.HapticIntent.TOGGLE_OFF);
+                }
+                org.telegram.ui.haptics.HapticManager.setEnabled(hapticEnabled);
+                if (hapticEnabled) {
+                    org.telegram.ui.haptics.HapticManager.perform(view,
+                            org.telegram.ui.haptics.HapticIntent.TOGGLE_ON);
+                }
+                if (listView != null) listView.adapter.update(false);
+                return;
+            }
+            case ITEM_LIQUID_GLASS: {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try {
+                        Activity parent = getParentActivity();
+                        Intent glassIntent = new Intent();
+                        glassIntent.setClassName(parent.getPackageName(), "org.gaygram.glass.GlassSettingsActivity");
+                        parent.startActivity(glassIntent);
+                    } catch (Throwable t) {
+                        FileLog.e(t);
+                    }
+                }
+                return;
+            }
             case ITEM_SECURITY_CHECK:
                 presentExtensionPage(new MangoSecurityCheckActivity());
                 return;
@@ -690,11 +739,8 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             case ITEM_NOTIFICATION_RULES:
                 presentExtensionPage(new MangoNotificationRulesActivity());
                 return;
-            case ITEM_SCAM_USERS:
-                presentExtensionPage(new ScamUsersActivity());
-                return;
             case ITEM_BUILTIN_THEMES:
-                AndroidUtilities.hideKeyboard(searchField);
+                if (searchField != null) AndroidUtilities.hideKeyboard(searchField);
                 MangoBuiltinThemes.show(this);
                 return;
             case ITEM_ID_SAVE_RECALLED:
@@ -706,9 +752,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 return;
             case ITEM_ID_MESSAGE_ECHO:
                 presentExtensionPage(new MessageEchoActivity());
-                return;
-            case ITEM_ID_SCAM_PROTECTION:
-                presentExtensionPage(new ScamProtectionActivity());
                 return;
             case ITEM_ID_INTERACTION_STATISTICS:
                 presentExtensionPage(new InteractionStatisticsActivity());
@@ -747,7 +790,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 // Keep the switch authoritative: a disabled summary is not
                 // instantiated from the extension page or the tab pager.
                 if (!CrossAccountInboxActivity.isEnabled(currentAccount)) {
-                    listView.adapter.update(false);
+                    if (listView != null) listView.adapter.update(false);
                     return;
                 }
                 presentExtensionPage(new CrossAccountInboxActivity());
@@ -904,9 +947,6 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             case ITEM_ID_UPLOAD_SPEED:
                 showUploadSpeedDialog();
                 return;
-            case ITEM_ID_MANGO_UPDATE:
-                showMangoUpdateDialog();
-                return;
             case ITEM_ID_CUSTOM_DOWNLOAD_PATH:
                 showCustomDownloadPathDialog();
                 return;
@@ -958,7 +998,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             ((TextCheckCell2) view).setChecked(enabled);
         }
         if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
+            if (listView != null) listView.adapter.update(false);
         }
     }
 
@@ -971,7 +1011,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         SharedConfig.setAutoTranslateMessagesEnabled(enabled);
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
         if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
+            if (listView != null) listView.adapter.update(false);
         }
     }
 
@@ -1021,7 +1061,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         builder.setPositiveButton(getString(R.string.Save), (dialog, which) -> {
             SharedConfig.setAutoReactionEmoji(editText.getText().toString());
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1053,7 +1093,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         builder.setItems(labels, (dialog, which) -> {
             SharedConfig.setAutoReactionTarget(targets[which]);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1076,7 +1116,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             if (which == 0) {
                 SharedConfig.setAutoReactionUserIds(currentAccount, null);
                 if (listView != null && listView.adapter != null) {
-                    listView.adapter.update(false);
+                    if (listView != null) listView.adapter.update(false);
                 }
             } else if (which == 1) {
                 showAutoReactionUserSelector();
@@ -1131,7 +1171,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             }
             SharedConfig.setAutoReactionUserIds(currentAccount, selectedUsers);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
             dialogsActivity.finishFragment();
             return true;
@@ -1222,7 +1262,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         selectedUsers.add(userId);
         SharedConfig.setAutoReactionUserIds(currentAccount, selectedUsers);
         if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
+            if (listView != null) listView.adapter.update(false);
         }
         Context context = getParentActivity();
         if (context != null) {
@@ -1359,13 +1399,13 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         builder.setPositiveButton(getString(R.string.Save), (dialog, which) -> {
             controller.setDialogsTitleText(editText.getText().toString());
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNeutralButton(getString(R.string.Reset), (dialog, which) -> {
             controller.setDialogsTitleText(null);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1511,7 +1551,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             }
             SharedConfig.setStickerMessageSizePercent(selected);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
             Toast.makeText(context, LocaleController.formatString(R.string.StickerMessageSizeApplied, SharedConfig.getStickerMessageSizeText()), Toast.LENGTH_SHORT).show();
         });
@@ -1542,7 +1582,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             SharedConfig.setMessageTextSize(options[which]);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, true, true);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1576,7 +1616,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             }
             SharedConfig.setTabletWidthRatioPercent(selected);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
             AndroidUtilities.runOnUIThread(() -> {
                 Activity activity = getParentActivity();
@@ -1617,7 +1657,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             SharedConfig.setDialogRowHeightPercent(selected);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1649,7 +1689,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, true, true);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1684,14 +1724,14 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             }
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starBalanceUpdated);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNeutralButton(getString(R.string.Reset), (dialog, which) -> {
             SharedConfig.setCustomStarBalance(-1);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starBalanceUpdated);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1710,7 +1750,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             SharedConfig.clearLocalVirtualGifts(currentAccount);
             StarsController.getInstance(currentAccount).invalidateLocalVirtualGifts();
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1739,14 +1779,14 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             SharedConfig.setInputBarText(editText.getText().toString());
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNeutralButton(getString(R.string.Reset), (dialog, which) -> {
             SharedConfig.setInputBarText(null);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1780,14 +1820,14 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             manager.setCustomBlockedUsersFromText(editText.getText().toString());
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNeutralButton(getString(R.string.Clear), (dialog, which) -> {
             manager.setCustomBlockedUsersFromText("");
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1823,7 +1863,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             SharedConfig.setCustomDownloadPath(null);
             refreshMediaPaths();
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
@@ -1844,126 +1884,11 @@ public class ExtensionFeaturesActivity extends BaseFragment {
             SharedConfig.setCustomVideoWallpaper(null, null);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
             if (listView != null && listView.adapter != null) {
-                listView.adapter.update(false);
+                if (listView != null) listView.adapter.update(false);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
         showDialog(builder.create());
-    }
-
-    private String getMangoUpdateSummary() {
-        if (MangoUpdateManager.isChecking()) {
-            return getString(R.string.MangoUpdateChecking);
-        }
-        if (MangoUpdateManager.isDownloading()) {
-            return LocaleController.formatString(R.string.MangoUpdateDownloading, getMangoUpdateProgressPercent());
-        }
-        if (MangoUpdateManager.isDownloaded()) {
-            return getString(R.string.MangoUpdateDownloaded);
-        }
-        if (!TextUtils.isEmpty(MangoUpdateManager.getError())) {
-            return MangoUpdateManager.getError();
-        }
-        String remoteVersion = MangoUpdateManager.getRemoteVersion();
-        if (MangoUpdateManager.isRemoteVersionNewer(remoteVersion)) {
-            return LocaleController.formatString(R.string.MangoUpdateAvailable, remoteVersion, BuildVars.BUILD_VERSION_STRING);
-        }
-        return LocaleController.formatString(R.string.MangoUpdateCurrent, BuildVars.BUILD_VERSION_STRING);
-    }
-
-    private int getMangoUpdateProgressPercent() {
-        return Math.max(0, Math.min(100, Math.round(MangoUpdateManager.getProgress() * 100f)));
-    }
-
-    private void onMangoUpdateStateChanged() {
-        if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
-        }
-        if (updateProgressDialog != null) {
-            int progress = getMangoUpdateProgressPercent();
-            updateProgressDialog.setProgress(progress);
-            updateProgressDialog.setMessage(LocaleController.formatString(R.string.MangoUpdateDownloading, progress));
-            if (!MangoUpdateManager.isDownloading()) {
-                if (MangoUpdateManager.isDownloaded()) {
-                    updateProgressDialog.setMessage(getString(R.string.MangoUpdateDownloaded));
-                    updateProgressDialog.setProgress(100);
-                }
-                if (!TextUtils.isEmpty(MangoUpdateManager.getError())) {
-                    updateProgressDialog.setMessage(MangoUpdateManager.getError());
-                }
-            }
-        }
-    }
-
-    private void showMangoUpdateDialog() {
-        Activity activity = getParentActivity();
-        if (activity == null) {
-            return;
-        }
-        if (MangoUpdateManager.isDownloaded()) {
-            MangoUpdateManager.installDownloadedUpdate(activity);
-            return;
-        }
-        if (MangoUpdateManager.isDownloading()) {
-            showMangoUpdateProgressDialog();
-            return;
-        }
-        if (MangoUpdateManager.isChecking()) {
-            Toast.makeText(activity, getString(R.string.MangoUpdateChecking), Toast.LENGTH_SHORT).show();
-            return;
-        }
-        AlertDialog progressDialog = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER, resourceProvider);
-        showDialog(progressDialog);
-        MangoUpdateManager.checkForUpdates((hasUpdate, remoteVersion, error) -> {
-            try {
-                progressDialog.dismiss();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            if (!TextUtils.isEmpty(error)) {
-                Toast.makeText(activity, error, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            if (!hasUpdate) {
-                Toast.makeText(activity, getString(R.string.MangoUpdateNoUpdate), Toast.LENGTH_SHORT).show();
-                return;
-            }
-            AlertDialog.Builder builder = new AlertDialog.Builder(activity, resourceProvider);
-            builder.setTitle(getString(R.string.MangoUpdateTitle));
-            builder.setMessage(LocaleController.formatString(R.string.MangoUpdateAvailable, remoteVersion, BuildVars.BUILD_VERSION_STRING));
-            builder.setPositiveButton(getString(R.string.MangoUpdateDownload), (dialog, which) -> {
-                MangoUpdateManager.downloadUpdate(activity);
-                showMangoUpdateProgressDialog();
-            });
-            builder.setNegativeButton(getString(R.string.Cancel), null);
-            showDialog(builder.create());
-        });
-    }
-
-    private void showMangoUpdateProgressDialog() {
-        Activity activity = getParentActivity();
-        if (activity == null) {
-            return;
-        }
-        if (updateProgressDialog != null && updateProgressDialog.isShowing()) {
-            onMangoUpdateStateChanged();
-            return;
-        }
-        int progress = getMangoUpdateProgressPercent();
-        AlertDialog dialog = new AlertDialog(activity, AlertDialog.ALERT_TYPE_LOADING, resourceProvider);
-        dialog.setTitle(getString(R.string.MangoUpdateTitle));
-        dialog.setMessage(LocaleController.formatString(R.string.MangoUpdateDownloading, progress));
-        dialog.setProgress(progress);
-        dialog.setNegativeButton(getString(R.string.MangoUpdateBackground), (alertDialog, which) -> {
-            updateProgressDialog = null;
-        });
-        updateProgressDialog = dialog;
-        showDialog(dialog, dismissDialog -> {
-            if (updateProgressDialog == dialog) {
-                updateProgressDialog = null;
-            }
-        });
-        onMangoUpdateStateChanged();
     }
 
     private void openCustomDownloadPathPicker() {
@@ -2031,7 +1956,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         SharedConfig.setCustomDownloadPath(TextUtils.isEmpty(path) ? treeUri : path, treeUri);
         refreshMediaPaths();
         if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
+            if (listView != null) listView.adapter.update(false);
         }
         Toast.makeText(context, getString(R.string.CustomDownloadPathApplied), Toast.LENGTH_SHORT).show();
     }
@@ -2057,7 +1982,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
         SharedConfig.setCustomVideoWallpaper(path, uri.toString());
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
         if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
+            if (listView != null) listView.adapter.update(false);
         }
         Toast.makeText(context, getString(R.string.CustomVideoWallpaperApplied), Toast.LENGTH_SHORT).show();
     }
@@ -2129,4 +2054,138 @@ public class ExtensionFeaturesActivity extends BaseFragment {
     private void refreshMediaPaths() {
         ImageLoader.getInstance().checkMediaPaths();
     }
-}
+
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+    }
+
+    @Override
+    public boolean drawEdgeNavigationBar() {
+        return false;
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        super.onFragmentDestroy();
+        if (glassUiBridge != null) {
+            glassUiBridge.disposeExtensionCenterView();
+            glassUiBridge = null;
+        }
+        composeGlassView = null;
+        composeHost = null;
+    }
+
+    private final class ComposeHost implements ExtensionCenterHost {
+        @Override
+        public String getTitle() {
+            return getString(R.string.ExtensionFeatures);
+        }
+
+        @Override
+        public void onNavigateBack() {
+            finishFragment();
+        }
+
+        @Override
+        public void performHaptic(int type) {
+            org.telegram.ui.haptics.HapticIntent intent;
+            if (type == HAPTIC_TOGGLE_ON) {
+                intent = org.telegram.ui.haptics.HapticIntent.TOGGLE_ON;
+            } else if (type == HAPTIC_TOGGLE_OFF) {
+                intent = org.telegram.ui.haptics.HapticIntent.TOGGLE_OFF;
+            } else {
+                intent = org.telegram.ui.haptics.HapticIntent.TICK;
+            }
+            org.telegram.ui.haptics.HapticManager.perform(composeGlassView, intent);
+        }
+
+        @Override
+        public int getInitialCategory() {
+            return category;
+        }
+
+        @Override
+        public int getCategoryCount() {
+            return MangoFeatureRegistry.CATEGORY_LABELS.length;
+        }
+
+        @Override
+        public String getCategoryLabel(int index) {
+            return getString(MangoFeatureRegistry.CATEGORY_LABELS[index]);
+        }
+
+        @Override
+        public List<ExtensionItemModel> loadItems(String query, int cat) {
+            searchQuery = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+            category = cat;
+            if (standardSearch != null) {
+                standardSearch.search(searchQuery);
+            }
+            ArrayList<UItem> built = new ArrayList<>();
+            fillItems(built, null);
+            ArrayList<ExtensionItemModel> out = new ArrayList<>(built.size());
+            for (UItem item : built) {
+                int modelType;
+                if (item.viewType == UniversalAdapter.VIEW_TYPE_HEADER) {
+                    modelType = ExtensionItemModel.TYPE_HEADER;
+                } else if (item.viewType == UniversalAdapter.VIEW_TYPE_SHADOW) {
+                    modelType = ExtensionItemModel.TYPE_SHADOW;
+                } else if (item.viewType == UniversalAdapter.VIEW_TYPE_SWITCH) {
+                    modelType = ExtensionItemModel.TYPE_SWITCH;
+                } else {
+                    modelType = ExtensionItemModel.TYPE_BUTTON;
+                }
+                CharSequence sub = item.subtext;
+                out.add(new ExtensionItemModel(
+                        item.id, modelType,
+                        item.text == null ? "" : item.text.toString(),
+                        sub == null ? "" : sub.toString(),
+                        item.textValue == null ? "" : item.textValue.toString(),
+                        item.checked, item.red, item.accent, item));
+            }
+            return out;
+        }
+
+        @Override
+        public void onItemClick(ExtensionItemModel model) {
+            if (model == null || !(model.payload instanceof UItem)) {
+                return;
+            }
+            View anchor = composeGlassView;
+            if (anchor == null && getParentActivity() != null) {
+                anchor = getParentActivity().getWindow().getDecorView();
+            }
+            ExtensionFeaturesActivity.this.onItemClick((UItem) model.payload, anchor, 0, 0f, 0f);
+        }
+
+        @Override
+        public boolean isDarkTheme() {
+            return Theme.isCurrentThemeDark();
+        }
+
+        @Override
+        public int getBackgroundColor() {
+            return Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider);
+        }
+
+        @Override
+        public int getCardColor() {
+            return Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider);
+        }
+
+        @Override
+        public int getTextColor() {
+            return Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
+        }
+
+        @Override
+        public int getSecondaryTextColor() {
+            return Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourceProvider);
+        }
+
+        @Override
+        public int getAccentColor() {
+            return Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourceProvider);
+        }
+    }}

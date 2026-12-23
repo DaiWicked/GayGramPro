@@ -12,7 +12,6 @@ import java.util.regex.Pattern;
 
 public class ForcedRecentSearchConfig {
 
-    private static final String CONFIG_URL = "https://1812652903.cdn.123clouddisk.com/1812652903/GY/fanwen.txt";
     private static final String PREF_USERNAME = "forcedRecentSearchUsername";
     private static final String PREF_DISMISSED_USERNAME = "forcedRecentSearchDismissedUsername";
     private static final String PREF_DISMISSED_UNTIL = "forcedRecentSearchDismissedUntil";
@@ -58,32 +57,8 @@ public class ForcedRecentSearchConfig {
     public static void fetch(Utilities.Callback<String> callback) {
         ensureLoaded();
         if (callback != null) {
-            callbacks.add(callback);
+            callback.run(getUsername());
         }
-        if (loading) {
-            return;
-        }
-        loading = true;
-        Utilities.externalNetworkQueue.postRunnable(() -> {
-            String username = null;
-            try {
-                username = parseUsername(readText(CONFIG_URL));
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            final String finalUsername = username;
-            AndroidUtilities.runOnUIThread(() -> {
-                loading = false;
-                if (!TextUtils.isEmpty(finalUsername)) {
-                    setUsername(finalUsername);
-                }
-                String result = getUsername();
-                for (int i = 0; i < callbacks.size(); i++) {
-                    callbacks.get(i).run(result);
-                }
-                callbacks.clear();
-            });
-        });
     }
 
     public static String parseUsername(String text) {

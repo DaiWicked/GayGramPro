@@ -40,7 +40,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.BuiltinProxyController;
 import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -89,7 +88,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private boolean useProxySettings;
     private boolean useProxyForCalls;
     private boolean vpnAutoSwitchEnabled;
-    private boolean remoteRefreshLoading;
 
     private int rowCount;
     @Keep
@@ -101,8 +99,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private int proxyEndRow;
     @Keep
     private int proxyAddRow;
-    private int remoteRefreshRow;
-    private int remoteSourceInfoRow;
     private int proxyShadowRow;
     @Keep
     private int callsRow;
@@ -182,7 +178,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
 
         public void setProxy(SharedConfig.ProxyInfo proxyInfo) {
             String name = !TextUtils.isEmpty(proxyInfo.displayName) ? proxyInfo.displayName : AndroidUtilities.getMaskedProxyAddress(proxyInfo);
-            textView.setText(proxyInfo.builtin ? LocaleController.formatString(R.string.BuiltinProxyVisibleName, name) : name);
+            textView.setText(name);
             currentInfo = proxyInfo;
         }
 
@@ -401,9 +397,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
         listView.setAdapter(listAdapter);
         listView.setOnItemClickListener((view, position) -> {
-            if (remoteRefreshLoading) {
-                return;
-            }
             if (position == useProxyRow) {
                 if (SharedConfig.currentProxy == null) {
                     if (!proxyList.isEmpty()) {
@@ -516,34 +509,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
             } else if (position == proxyAddRow) {
                 presentFragment(new ProxySettingsActivity());
-            } else if (position == remoteRefreshRow) {
-                if (remoteRefreshLoading) {
-                    return;
-                }
-                if (TextUtils.isEmpty(BuiltinProxyController.getRemoteSourceUrl())) {
-                    AlertsCreator.showSimpleAlert(this, LocaleController.getString(R.string.BuiltinProxyRemoteRefreshMissing));
-                    return;
-                }
-                remoteRefreshLoading = true;
-                if (listAdapter != null) {
-                    listAdapter.notifyItemChanged(remoteRefreshRow);
-                }
-                AlertDialog progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
-                progressDialog.showDelayed(150);
-                BuiltinProxyController.syncNow(true, true, success -> {
-                    remoteRefreshLoading = false;
-                    updateRows(true);
-                    if (listAdapter != null) {
-                        listAdapter.notifyItemChanged(remoteRefreshRow);
-                    }
-                    try {
-                        progressDialog.dismiss();
-                    } catch (Exception ignore) {
-                    }
-                    AlertsCreator.showSimpleAlert(this, LocaleController.getString(success
-                            ? BuiltinProxyController.wasLastSyncRestoredFromCache() ? R.string.BuiltinProxyRestoredOffline : R.string.BuiltinProxyRemoteRefreshCompleted
-                            : R.string.BuiltinProxyRemoteRefreshFailed));
-                });
             } else if (position == deleteAllRow) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setMessage(LocaleController.getString(R.string.DeleteAllProxiesConfirm));
@@ -574,9 +539,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             }
         });
         listView.setOnItemLongClickListener((view, position) -> {
-            if (remoteRefreshLoading) {
-                return false;
-            }
             if (position >= proxyStartRow && position < proxyEndRow) {
                 if (!selectedItems.isEmpty()) {
                     listAdapter.toggleSelected(position);
@@ -805,8 +767,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             proxyEndRow = -1;
         }
         proxyAddRow = rowCount++;
-        remoteRefreshRow = rowCount++;
-        remoteSourceInfoRow = rowCount++;
         proxyShadowRow = rowCount++;
         if (SharedConfig.currentProxy == null || SharedConfig.currentProxy.secret.isEmpty()) {
             boolean change = callsRow == -1;
@@ -1018,15 +978,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     textCell.setDrawLoading(false, 24, false);
                     if (position == proxyAddRow) {
                         textCell.setText(LocaleController.getString(R.string.AddProxy), true);
-                    } else if (position == remoteRefreshRow) {
-                        textCell.setTextAndValue(
-                                LocaleController.getString(R.string.BuiltinProxyRemoteRefreshTitle),
-                                remoteRefreshLoading ? LocaleController.getString(R.string.BuiltinProxyRemoteRefreshLoading) : TextUtils.isEmpty(BuiltinProxyController.getRemoteSourceUrl()) ? LocaleController.getString(R.string.BuiltinProxyRemoteSourceEmpty) : LocaleController.getString(R.string.BuiltinProxyRemoteRefreshAction),
-                                deleteAllRow != -1
-                        );
-                        textCell.setCanDisable(true);
-                        textCell.setEnabled(!remoteRefreshLoading);
-                        textCell.setDrawLoading(remoteRefreshLoading, 24, false);
                     } else if (position == deleteAllRow) {
                         textCell.setTextColor(Theme.getColor(Theme.key_text_RedRegular));
                         textCell.setText(LocaleController.getString(R.string.DeleteAllProxies), false);
@@ -1057,8 +1008,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                     if (position == callsDetailRow) {
                         cell.setText(LocaleController.getString(R.string.UseProxyForCallsInfo));
-                    } else if (position == remoteSourceInfoRow) {
-                        cell.setText(LocaleController.getString(R.string.BuiltinProxyRemoteSourceInfo));
                     } else if (position == rotationTimeoutInfoRow) {
                         cell.setText(LocaleController.getString(R.string.ProxyRotationIntervalInfo));
                     }
@@ -1141,7 +1090,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == useProxyRow || position == vpnAutoSwitchRow || position == rotationRow || position == callsRow || position == proxyAddRow || position == remoteRefreshRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
+            return position == useProxyRow || position == vpnAutoSwitchRow || position == rotationRow || position == callsRow || position == proxyAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
         }
 
         @Override
@@ -1189,10 +1138,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 return -2;
             } else if (position == proxyAddRow) {
                 return -3;
-            } else if (position == remoteRefreshRow) {
-                return -14;
-            } else if (position == remoteSourceInfoRow) {
-                return -13;
             } else if (position == useProxyRow) {
                 return -4;
             } else if (position == vpnAutoSwitchRow) {
@@ -1220,7 +1165,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         public int getItemViewType(int position) {
             if (position == useProxyShadowRow || position == proxyShadowRow) {
                 return VIEW_TYPE_SHADOW;
-            } else if (position == proxyAddRow || position == remoteRefreshRow || position == deleteAllRow) {
+            } else if (position == proxyAddRow || position == deleteAllRow) {
                 return VIEW_TYPE_TEXT_SETTING;
             } else if (position == useProxyRow || position == vpnAutoSwitchRow || position == rotationRow || position == callsRow) {
                 return VIEW_TYPE_TEXT_CHECK;
