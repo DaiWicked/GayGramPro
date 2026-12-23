@@ -22,6 +22,7 @@ public class MultilineTextCheckCell extends FrameLayout {
     private TextView titleTextView;
     private TextView subtitleTextView;
     private Switch checkBox;
+    private org.telegram.ui.Components.liquid.SwitchTouchForwarder switchTouchForwarder;
 
     public MultilineTextCheckCell(Context context) {
         this(context, null);
@@ -51,6 +52,18 @@ public class MultilineTextCheckCell extends FrameLayout {
         checkBox = new Switch(context, resourcesProvider);
         checkBox.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
         addView(checkBox, LayoutHelper.createFrame(63, 28, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 22, 0, 22, 0));
+        setClipChildren(false);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (switchTouchForwarder == null && checkBox != null) {
+            switchTouchForwarder = new org.telegram.ui.Components.liquid.SwitchTouchForwarder(checkBox);
+        }
+        if (switchTouchForwarder != null) {
+            switchTouchForwarder.onDispatchTouchEvent(ev);
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override

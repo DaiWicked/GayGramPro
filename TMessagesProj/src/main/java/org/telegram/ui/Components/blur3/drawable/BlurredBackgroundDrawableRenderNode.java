@@ -94,6 +94,11 @@ public class BlurredBackgroundDrawableRenderNode extends BlurredBackgroundDrawab
         renderNodeInvalidated = true;
     }
 
+    @Override
+    protected void onPressProgressChanged(float progress) {
+        renderNodeInvalidated = true;
+    }
+
     public boolean hasDisplayList() {
         return renderNode.hasDisplayList();
     }
@@ -113,12 +118,14 @@ public class BlurredBackgroundDrawableRenderNode extends BlurredBackgroundDrawab
         c.save();
         c.translate(-sL, -sT);
         if (liquidGlassEffect != null && Build.VERSION.SDK_INT >= 33) {
+            float press = getPressProgress();
+            float baseThickness = boundProps.liquidThickness <= 0 ? dp(11) : boundProps.liquidThickness;
             liquidGlassEffect.update(
                 0, 0, boundProps.boundsWithPadding.width(), boundProps.boundsWithPadding.height(),
                 boundProps.shaderRadii[0], boundProps.shaderRadii[2], boundProps.shaderRadii[4], boundProps.shaderRadii[6],
-                boundProps.liquidThickness <= 0 ? dp(11) : boundProps.liquidThickness,
-                boundProps.liquidIntensity,
-                boundProps.liquidIndex,
+                baseThickness * (1f + 0.55f * press),
+                boundProps.liquidIntensity * (1f + 0.30f * press),
+                boundProps.liquidIndex + 0.03f * press,
                 backgroundColor
             );
         }

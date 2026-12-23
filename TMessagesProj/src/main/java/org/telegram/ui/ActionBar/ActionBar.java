@@ -91,6 +91,8 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
     private org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory backButtonGlassFactory;
     private org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider backButtonGlassProvider;
     private Drawable backButtonBlurredGlassDrawable;
+    private org.telegram.ui.Components.liquid.GlassBackButtonFeedback backButtonFeedback;
+    private org.telegram.ui.Components.liquid.GlassPressGlowDrawable backButtonPressGlow;
     private final SimpleTextView[] titleTextView = new SimpleTextView[2];
     private SimpleTextView subtitleTextView;
     private SimpleTextView additionalSubtitleTextView;
@@ -201,7 +203,23 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
         setBackButtonBackground(itemsBackgroundColor);
         backButtonImageView.setPadding(dp(1), 0, 0, 0);
         addView(backButtonImageView, LayoutHelper.createFrame(54, 54, Gravity.LEFT | Gravity.TOP));
-        org.telegram.ui.Components.ScaleStateListAnimator.apply(backButtonImageView, 0.08f, 1.5f);
+        backButtonPressGlow = new org.telegram.ui.Components.liquid.GlassPressGlowDrawable();
+        backButtonImageView.setForeground(backButtonPressGlow);
+        backButtonFeedback = new org.telegram.ui.Components.liquid.GlassBackButtonFeedback(backButtonImageView,
+                (press, glow, dissipation, touchX, touchY, dark) -> {
+                    if (backButtonBlurredGlassDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) {
+                        ((org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) backButtonBlurredGlassDrawable).setPressProgress(press);
+                    }
+                    if (backButtonGlassDrawable instanceof org.telegram.ui.Components.GlassBackButtonDrawable) {
+                        ((org.telegram.ui.Components.GlassBackButtonDrawable) backButtonGlassDrawable).setPressProgress(press);
+                    }
+                    if (backButtonPressGlow != null) {
+                        backButtonPressGlow.setState(glow, dissipation, touchX, touchY, dark);
+                    }
+                    if (backButtonImageView != null) {
+                        backButtonImageView.invalidate();
+                    }
+                });
 
         backButtonImageView.setOnClickListener(v -> {
             if (!actionModeVisible && isSearchFieldVisible) {

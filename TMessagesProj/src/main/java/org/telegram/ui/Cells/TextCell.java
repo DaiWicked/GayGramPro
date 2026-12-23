@@ -55,6 +55,7 @@ public class TextCell extends FrameLayout {
     public final SimpleTextView valueSpoilersTextView;
     public final RLottieImageView imageView;
     private Switch checkBox;
+    private org.telegram.ui.Components.liquid.SwitchTouchForwarder switchTouchForwarder;
     private ImageView valueImageView;
     public int leftPadding;
     private boolean needDivider;
@@ -141,6 +142,18 @@ public class TextCell extends FrameLayout {
         }
 
         setFocusable(true);
+        setClipChildren(false);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (switchTouchForwarder == null && checkBox != null) {
+            switchTouchForwarder = new org.telegram.ui.Components.liquid.SwitchTouchForwarder(checkBox);
+        }
+        if (switchTouchForwarder != null) {
+            switchTouchForwarder.onDispatchTouchEvent(ev);
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     public boolean isChecked() {

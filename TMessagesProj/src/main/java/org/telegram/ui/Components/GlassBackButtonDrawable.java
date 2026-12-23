@@ -30,6 +30,15 @@ public final class GlassBackButtonDrawable extends Drawable {
     private int cachedDiameter = -1;
     private boolean cachedDark;
     private int drawableAlpha = 255;
+    private float pressProgress;
+
+    public void setPressProgress(float progress) {
+        float p = Math.max(0f, Math.min(1f, progress));
+        if (Math.abs(pressProgress - p) > 0.0005f) {
+            pressProgress = p;
+            invalidateSelf();
+        }
+    }
 
     public GlassBackButtonDrawable() {
         strokePaint.setStyle(Paint.Style.STROKE);
@@ -74,10 +83,16 @@ public final class GlassBackButtonDrawable extends Drawable {
         fillPaint.setShader(fillShader);
         fillPaint.setAlpha(drawableAlpha);
         canvas.drawCircle(0, 0, radius, fillPaint);
+        if (pressProgress > 0.001f) {
+            fillPaint.setShader(null);
+            fillPaint.setColor(0xFFFFFFFF);
+            fillPaint.setAlpha(Math.round(38 * pressProgress) * drawableAlpha / 255);
+            canvas.drawCircle(0, 0, radius, fillPaint);
+        }
 
         strokePaint.setShader(strokeShader);
-        strokePaint.setStrokeWidth(AndroidUtilities.dpf2(0.65f));
-        strokePaint.setAlpha(drawableAlpha);
+        strokePaint.setStrokeWidth(AndroidUtilities.dpf2(0.65f + 0.55f * pressProgress));
+        strokePaint.setAlpha(Math.min(255, Math.round(drawableAlpha * (1f + 0.25f * pressProgress))));
         canvas.drawCircle(0, 0, radius - AndroidUtilities.dpf2(0.33f), strokePaint);
         canvas.restore();
     }

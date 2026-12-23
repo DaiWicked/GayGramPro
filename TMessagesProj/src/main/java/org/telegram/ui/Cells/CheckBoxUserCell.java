@@ -31,6 +31,7 @@ public class CheckBoxUserCell extends FrameLayout {
     private SimpleTextView textView;
     private BackupImageView imageView;
     private Switch checkBox;
+    private org.telegram.ui.Components.liquid.SwitchTouchForwarder switchTouchForwarder;
     private AvatarDrawable avatarDrawable;
     private boolean needDivider;
 
@@ -54,6 +55,18 @@ public class CheckBoxUserCell extends FrameLayout {
         checkBox = new Switch(context, null);
         checkBox.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
         addView(checkBox, LayoutHelper.createFrame(63, 28, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 22, 0, 22, 0));
+        setClipChildren(false);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (switchTouchForwarder == null && checkBox != null) {
+            switchTouchForwarder = new org.telegram.ui.Components.liquid.SwitchTouchForwarder(checkBox);
+        }
+        if (switchTouchForwarder != null) {
+            switchTouchForwarder.onDispatchTouchEvent(ev);
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override

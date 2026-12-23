@@ -51,6 +51,7 @@ public class TextCheckCell extends FrameLayout {
     private TextView textView;
     private TextView valueTextView;
     private Switch checkBox;
+    private org.telegram.ui.Components.liquid.SwitchTouchForwarder switchTouchForwarder;
     private boolean needDivider;
     private boolean isMultiline;
     private int height = 50;
@@ -151,6 +152,17 @@ public class TextCheckCell extends FrameLayout {
         } else {
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(valueTextView.getVisibility() == VISIBLE ? 64 : height) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
         }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (switchTouchForwarder == null && checkBox != null) {
+            switchTouchForwarder = new org.telegram.ui.Components.liquid.SwitchTouchForwarder(checkBox);
+        }
+        if (switchTouchForwarder != null) {
+            switchTouchForwarder.onDispatchTouchEvent(ev);
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override

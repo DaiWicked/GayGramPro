@@ -1,0 +1,46 @@
+uniform shader img;
+
+uniform float2 resolution;
+uniform float2 center;
+uniform float2 halfSize;
+uniform float cornerRadius;
+uniform float thickness;
+uniform float refractIndex;
+uniform float refractIntensity;
+uniform float magnification;
+uniform float4 tintColor;
+uniform float highlightAlpha;
+
+float sdRoundRect(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+half4 main(float2 fragCoord) {
+    float2 p = fragCoord - center;
+    float sd = sdRoundRect(p, halfSize, cornerRadius);
+    float coverage = clamp(0.5 - sd, 0.0, 1.0);
+    if (coverage <= 0.0) {
+        return half4(0.0);
+    }
+    float2 uv = fragCoord;
+    if (sd < 0.0) {
+        float sdx = sdRoundRect(p + float2(1.0, 0.0), halfSize, cornerRadius) - sd;
+        float sdy = sdRoundRect(p + float2(0.0, 1.0), halfSize, cornerRadius) - sd;
+        float2 g = normalize(float2(sdx, sdy) + float2(1e-4, 1e-4));
+        float ncos = clamp(1.0 + sd / max(thickness, 0.001), 0.0, 1.0);
+        float nsin = sqrt(max(1.0 - ncos * ncos, 0.0));
+        float3 normal = normalize(float3(g * ncos, nsin));
+        float3 rv = refract(float3(0.0, 0.0, -1.0), normal, 1.0 / refractIndex);
+        float h = sd < -thickness ? thickness : sqrt(max(-sd * (-2.0 * thickness - sd), 0.0));
+        float len = (h + 8.0 * thickness) / max(-rv.z, 0.001);
+        uv += rv.xy * len * refractIntensity;
+        uv = center + (uv - center) / max(magnification, 1.0);
+    }
+    half4 col = img.eval(uv);
+    half4 tint = half4(half(tintColor.r), half(tintColor.g), half(tintColor.b), half(tintColor.a));
+    col = half4(tint.rgb + col.rgb * (1.0 - tint.a), tint.a + col.a * (1.0 - tint.a));
+    float edge = exp(-max(-sd, 0.0) / max(thickness * 0.35, 0.5));
+    col.rgb += half3(1.0, 1.0, 1.0) * half(edge * highlightAlpha);
+    return col * half(coverage);
+}

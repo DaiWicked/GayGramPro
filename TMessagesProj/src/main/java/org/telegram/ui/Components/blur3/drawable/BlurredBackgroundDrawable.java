@@ -58,6 +58,22 @@ public abstract class BlurredBackgroundDrawable extends Drawable {
 
     protected float sourceOffsetX;
     protected float sourceOffsetY;
+    private float pressProgress;
+
+    public void setPressProgress(float progress) {
+        float p = Math.max(0f, Math.min(1f, progress));
+        if (Math.abs(pressProgress - p) > 0.0005f) {
+            pressProgress = p;
+            onPressProgressChanged(p);
+        }
+    }
+
+    public float getPressProgress() {
+        return pressProgress;
+    }
+
+    protected void onPressProgressChanged(float progress) {
+    }
 
     public void setSourceOffset(float sourceOffsetX, float sourceOffsetY) {
         if (this.sourceOffsetX != sourceOffsetX || this.sourceOffsetY != sourceOffsetY) {

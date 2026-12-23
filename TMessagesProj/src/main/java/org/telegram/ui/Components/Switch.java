@@ -23,9 +23,12 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.os.SystemClock;
+import android.view.ViewParent;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.StateSet;
@@ -85,6 +88,20 @@ public class Switch extends View {
 
     private int overrideColorProgress;
 
+    private org.telegram.ui.Components.liquid.GlassSpring pressSpring;
+    private org.telegram.ui.Components.liquid.SwitchLensRenderer lensRenderer;
+    private float pressProgress;
+    private float pressProgressAtDown;
+    private boolean pressHeld;
+    private long pressStartTime;
+    private float dragTotalDx;
+    private boolean pressDragging;
+    private final Runnable unliftRunnable = () -> {
+        if (!pressHeld && pressSpring != null) {
+            pressSpring.animateTo(0f, 0.7f, 157.91367f);
+        }
+    };
+
     public interface OnCheckedChangeListener {
         void onCheckedChanged(Switch view, boolean isChecked);
     }
@@ -105,6 +122,99 @@ public class Switch extends View {
         paint2.setStrokeWidth(AndroidUtilities.dp(2));
 
         setHapticFeedbackEnabled(true);
+        pressSpring = new org.telegram.ui.Components.liquid.GlassSpring(spring -> {
+            pressProgress = spring.getValue();
+            invalidate();
+        });
+    }
+
+    public void beginGlasmioPress() {
+        pressHeld = true;
+        pressStartTime = SystemClock.uptimeMillis();
+        dragTotalDx = 0f;
+        pressDragging = false;
+        pressProgressAtDown = progress;
+        removeCallbacks(unliftRunnable);
+        pressSpring.animateTo(1f, 0.625f, 541.54208f);
+    }
+
+    public void dragGlasmioPress(float dx) {
+        if (!pressHeld) return;
+        dragTotalDx += dx;
+        if (Math.abs(dragTotalDx) > AndroidUtilities.dp(2.5f)) {
+            pressDragging = true;
+        }
+        if (pressDragging) {
+            final boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            float delta = dragTotalDx / AndroidUtilities.dpf2(22f);
+            progress = Math.max(0f, Math.min(1f, pressProgressAtDown + (rtl ? -delta : delta)));
+            invalidate();
+        }
+    }
+
+    public void endGlasmioPress() {
+        if (!pressHeld) return;
+        pressHeld = false;
+        if (pressDragging) {
+            boolean target = progress >= 0.5f;
+            pressDragging = false;
+            if (target != isChecked) {
+                isChecked = target;
+                if (onCheckedChangeListener != null) {
+                    onCheckedChangeListener.onCheckedChanged(this, target);
+                } else {
+                    progress = pressProgressAtDown;
+                    invalidate();
+                }
+            }
+        }
+        long held = SystemClock.uptimeMillis() - pressStartTime;
+        long delay = Math.max(0L, 220L - held);
+        removeCallbacks(unliftRunnable);
+        postDelayed(unliftRunnable, delay);
+    }
+
+    public void cancelGlasmioPress() {
+        if (!pressHeld) return;
+        pressHeld = false;
+        if (pressDragging) {
+            pressDragging = false;
+            progress = pressProgressAtDown;
+            invalidate();
+        }
+        removeCallbacks(unliftRunnable);
+        postDelayed(unliftRunnable, 0L);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        removeCallbacks(unliftRunnable);
+        if (pressSpring != null) pressSpring.stop();
+        pressHeld = false;
+        pressDragging = false;
+    }
+
+    private int resolveCardColor() {
+        ViewParent parent = getParent();
+        while (parent instanceof android.view.View) {
+            android.view.View v = (android.view.View) parent;
+            Drawable bg = v.getBackground();
+            if (bg instanceof ColorDrawable && Color.alpha(((ColorDrawable) bg).getColor()) == 255) {
+                return ((ColorDrawable) bg).getColor();
+            }
+            parent = v.getParent();
+        }
+        return Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+    }
+
+    private static int blendColors(int from, int to, float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        int a = (int) (Color.alpha(from) + (Color.alpha(to) - Color.alpha(from)) * t);
+        int r = (int) (Color.red(from) + (Color.red(to) - Color.red(from)) * t);
+        int g = (int) (Color.green(from) + (Color.green(to) - Color.green(from)) * t);
+        int b = (int) (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t);
+        return Color.argb(a, r, g, b);
     }
 
     @Keep
@@ -504,18 +614,66 @@ public class Switch extends View {
             paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 
             final float thumbProgress = rtl ? 1f - progress : progress;
-            final float thumbLeft = AndroidUtilities.dpf2(2f) + AndroidUtilities.dpf2(22f) * thumbProgress;
-            final float thumbTop = AndroidUtilities.dpf2(2f);
-            final float thumbWidth = AndroidUtilities.dpf2(37f);
-            final float thumbHeight = AndroidUtilities.dpf2(24f);
+            final float restingLeft = AndroidUtilities.dpf2(2f) + AndroidUtilities.dpf2(22f) * thumbProgress;
+            final float restingTop = AndroidUtilities.dpf2(2f);
+            final float restingWidth = AndroidUtilities.dpf2(37f);
+            final float restingHeight = AndroidUtilities.dpf2(24f);
+            final float press = a == 0 ? pressProgress : 0f;
+            final float centerX = restingLeft + restingWidth / 2f;
+            final float centerY = restingTop + restingHeight / 2f;
+            final float thumbWidth = restingWidth + (AndroidUtilities.dpf2(58f) - restingWidth) * press;
+            final float thumbHeight = restingHeight + (AndroidUtilities.dpf2(38.333333f) - restingHeight) * press;
+            final float thumbLeft = centerX - thumbWidth / 2f;
+            final float thumbTop = centerY - thumbHeight / 2f;
             canvasToDraw.save();
             canvasToDraw.translate(offsetX, offsetY);
             canvasToDraw.scale(scale, scale);
-            rectF.set(thumbLeft, thumbTop, thumbLeft + thumbWidth, thumbTop + thumbHeight);
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(12f), AndroidUtilities.dpf2(12f), paint);
+            if (a == 0) {
+                if (press > 0.001f) {
+                    int shadowAlpha = Math.round(42f * press);
+                    paint.setColor(Color.argb(shadowAlpha, 0, 0, 0));
+                    canvasToDraw.drawRoundRect(thumbLeft + AndroidUtilities.dpf2(1f), thumbTop + AndroidUtilities.dpf2(2.4f),
+                            thumbLeft + thumbWidth - AndroidUtilities.dpf2(1f), thumbTop + thumbHeight + AndroidUtilities.dpf2(2.4f),
+                            thumbHeight / 2f, thumbHeight / 2f, paint);
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        if (lensRenderer == null) {
+                            lensRenderer = new org.telegram.ui.Components.liquid.SwitchLensRenderer();
+                        }
+                        int baseTrack = glasmioPalette
+                                ? (isDark ? 0xFF59595E : 0xFFC5C5C7)
+                                : processColor(Theme.getColor(trackColorKey, resourcesProvider));
+                        int onTrack = glasmioPalette
+                                ? (isDark ? 0xFF30D158 : 0xFF34C759)
+                                : processColor(Theme.getColor(trackCheckedColorKey, resourcesProvider));
+                        int trackNow = blendColors(baseTrack, onTrack, progress);
+                        lensRenderer.draw(canvasToDraw, centerX, centerY, thumbWidth, thumbHeight,
+                                AndroidUtilities.dpf2(0f), AndroidUtilities.dpf2(0f),
+                                AndroidUtilities.dpf2(63f), AndroidUtilities.dpf2(28f),
+                                resolveCardColor(), trackNow, onTrack, press);
+                    } else {
+                        paint.setColor(0xFFFFFFFF);
+                        paint.setAlpha(Math.round(255 * press));
+                        canvasToDraw.drawRoundRect(thumbLeft, thumbTop, thumbLeft + thumbWidth, thumbTop + thumbHeight,
+                                thumbHeight / 2f, thumbHeight / 2f, paint);
+                        paint.setAlpha(255);
+                    }
+                }
+                if (press < 0.999f) {
+                    int white = Theme.getColor(thumbCheckedColorKey, resourcesProvider);
+                    int white2 = blendColors(thumbColorKey != 0 ? Theme.getColor(thumbColorKey, resourcesProvider) : white, white, colorProgress);
+                    paint.setColor(white2);
+                    paint.setAlpha(Math.round(255 * (1f - press)));
+                    canvasToDraw.drawRoundRect(thumbLeft, thumbTop, thumbLeft + thumbWidth, thumbTop + thumbHeight,
+                            thumbHeight / 2f, thumbHeight / 2f, paint);
+                    paint.setAlpha(255);
+                }
+            } else {
+                rectF.set(restingLeft, restingTop, restingLeft + restingWidth, restingTop + restingHeight);
+                canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(12f), AndroidUtilities.dpf2(12f), paint);
+            }
 
-            int tx = Math.round(thumbLeft + thumbWidth / 2f);
-            int ty = Math.round(thumbTop + thumbHeight / 2f);
+            int tx = Math.round(centerX);
+            int ty = Math.round(centerY);
             if (a == 0) {
                 if (iconDrawable != null) {
                     iconDrawable.setBounds(tx - iconDrawable.getIntrinsicWidth() / 2, ty - iconDrawable.getIntrinsicHeight() / 2, tx + iconDrawable.getIntrinsicWidth() / 2, ty + iconDrawable.getIntrinsicHeight() / 2);
