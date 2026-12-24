@@ -248,7 +248,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
         if (backButtonImageView == null) {
             return;
         }
-        Drawable selector = Theme.createSelectorDrawable(selectorColor);
+        // Glasmio back button uses its own press glow / lift instead of the rectangular legacy selector.
         if (backButtonGlassFactory != null && android.os.Build.VERSION.SDK_INT >= 33) {
             if (backButtonBlurredGlassDrawable == null) {
                 org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable glass =
@@ -260,8 +260,8 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
             }
             if (backButtonBlurredGlassDrawable != null) {
                 android.graphics.drawable.LayerDrawable layer = new android.graphics.drawable.LayerDrawable(
-                        new Drawable[]{selector, backButtonBlurredGlassDrawable});
-                layer.setLayerInset(1, dp(5), dp(5), dp(5), dp(5));
+                        new Drawable[]{backButtonBlurredGlassDrawable});
+                layer.setLayerInset(0, dp(5), dp(5), dp(5), dp(5));
                 backButtonImageView.setBackgroundDrawable(layer);
                 return;
             }
@@ -269,8 +269,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
         if (backButtonGlassDrawable == null) {
             backButtonGlassDrawable = new org.telegram.ui.Components.GlassBackButtonDrawable();
         }
-        backButtonImageView.setBackgroundDrawable(new android.graphics.drawable.LayerDrawable(
-                new Drawable[]{selector, backButtonGlassDrawable}));
+        backButtonImageView.setBackgroundDrawable(backButtonGlassDrawable);
     }
 
     public Drawable getBackButtonDrawable() {
