@@ -32,7 +32,6 @@ public class SwitchTouchForwarder {
             active = x >= switchView.getLeft() - pad && x <= switchView.getRight() + pad
                     && y >= switchView.getTop() - pad && y <= switchView.getBottom() + pad;
             dragConsumed = false;
-            android.util.Log.d("GlasmioSwitch", "forward active=" + active + " x=" + x + " y=" + y);
             if (active) {
                 downX = lastX = x;
                 downY = y;

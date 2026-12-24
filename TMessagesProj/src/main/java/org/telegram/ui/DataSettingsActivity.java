@@ -278,7 +278,22 @@ public class DataSettingsActivity extends BaseFragment {
 
         listAdapter = new ListAdapter(context);
 
-        fragmentView = new FrameLayout(context);
+        final org.telegram.ui.Components.blur3.source.BlurredBackgroundSourceRenderNode backGlassSource =
+                android.os.Build.VERSION.SDK_INT >= 33 ? new org.telegram.ui.Components.blur3.source.BlurredBackgroundSourceRenderNode(null) : null;
+        fragmentView = new FrameLayout(context) {
+            @Override
+            protected void dispatchDraw(android.graphics.Canvas canvas) {
+                if (backGlassSource != null && !backGlassSource.inRecording()) {
+                    final int w = getMeasuredWidth(), h = getMeasuredHeight();
+                    if (w > 0 && h > 0) {
+                        android.graphics.Canvas rc = backGlassSource.beginRecording(w, h);
+                        rc.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
+                        backGlassSource.endRecording();
+                    }
+                }
+                super.dispatchDraw(canvas);
+            }
+        };
         fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
@@ -293,6 +308,14 @@ public class DataSettingsActivity extends BaseFragment {
         };
         listView.setSections();
         actionBar.setAdaptiveBackground(listView);
+        if (backGlassSource != null) {
+            org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory backGlassFactory =
+                    new org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory(backGlassSource);
+            backGlassFactory.setLiquidGlassEffectAllowed(org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS));
+            backGlassFactory.setSourceRootView(new org.telegram.ui.Components.chat.ViewPositionWatcher(frameLayout), frameLayout);
+            actionBar.setBackButtonGlassFactory(backGlassFactory,
+                    org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.topPanel(getResourceProvider()));
+        }
         listView.setVerticalScrollBarEnabled(false);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));

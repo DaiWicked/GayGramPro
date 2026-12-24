@@ -159,7 +159,6 @@ public class TextCheckCell extends FrameLayout {
         if (switchTouchForwarder == null && checkBox != null) {
             switchTouchForwarder = new org.telegram.ui.Components.liquid.SwitchTouchForwarder(checkBox);
         }
-        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) android.util.Log.d("GlasmioSwitch", "cell down x=" + ev.getX() + " y=" + ev.getY() + " box=" + checkBox.getLeft() + "," + checkBox.getTop() + "," + checkBox.getRight() + "," + checkBox.getBottom());
         if (switchTouchForwarder != null && switchTouchForwarder.onDispatchTouchEvent(ev)) {
             return true;
         }
