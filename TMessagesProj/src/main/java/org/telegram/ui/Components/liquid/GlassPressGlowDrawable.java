@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
@@ -15,6 +16,7 @@ import androidx.annotation.Nullable;
 /** Backdrop-independent press light matching the position and lifetime of Glasmio's press glow. */
 public class GlassPressGlowDrawable extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path clipPath = new Path();
     private float progress;
     private float dissipation;
     private float touchX;
@@ -45,7 +47,12 @@ public class GlassPressGlowDrawable extends Drawable {
         int outer = Color.argb(0, 255, 255, 255);
         paint.setShader(new RadialGradient(cx, cy, radius,
                 new int[]{inner, mid, outer}, new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP));
+        clipPath.reset();
+        clipPath.addCircle(w / 2f, h / 2f, Math.min(w, h) * 0.42f, Path.Direction.CW);
+        canvas.save();
+        canvas.clipPath(clipPath);
         canvas.drawCircle(cx, cy, radius, paint);
+        canvas.restore();
     }
 
     @Override
