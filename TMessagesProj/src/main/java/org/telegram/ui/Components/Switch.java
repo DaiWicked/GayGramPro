@@ -407,6 +407,21 @@ public class Switch extends View {
     }
 
     @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        excludeSwitchFromSystemGesture();
+    }
+
+    private void excludeSwitchFromSystemGesture() {
+        if (Build.VERSION.SDK_INT < 29 || getWidth() <= 0 || getHeight() <= 0) {
+            return;
+        }
+        java.util.ArrayList<android.graphics.Rect> rects = new java.util.ArrayList<>(1);
+        rects.add(new android.graphics.Rect(0, 0, getWidth(), getHeight()));
+        setSystemGestureExclusionRects(rects);
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attachedToWindow = false;
