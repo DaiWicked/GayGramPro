@@ -180,6 +180,15 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     private Runnable clickRunnable;
     private boolean ignoreOnScroll;
 
+    private View switchTouchRow;
+    private Switch switchTouchTarget;
+    private int switchTouchPosition = -1;
+    private float switchTouchDownX;
+    private float switchTouchDownY;
+    private float switchTouchLastX;
+    private boolean switchTouchTracking;
+    private boolean switchTouchDragging;
+
     private boolean scrollEnabled = true;
 
     private IntReturnCallback pendingHighlightPosition;
@@ -2196,6 +2205,145 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         setOverScrollMode(OVER_SCROLL_NEVER);
     }
 
+
+    private Switch findSwitchUnder(View view, float x, float y, int depth) {
+        if (view == null || view.getVisibility() != View.VISIBLE) {
+            return null;
+        }
+        if (view instanceof Switch) {
+            if (!view.isEnabled()) {
+                return null;
+            }
+            float pad = AndroidUtilities.dp(6);
+            return x >= -pad && x <= view.getWidth() + pad && y >= -pad && y <= view.getHeight() + pad ? (Switch) view : null;
+        }
+        if (depth <= 0 || !(view instanceof ViewGroup)) {
+            return null;
+        }
+        ViewGroup group = (ViewGroup) view;
+        int count = group.getChildCount();
+        if (count > 28) {
+            return null;
+        }
+        for (int i = count - 1; i >= 0; i--) {
+            View child = group.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            float cx = x - child.getLeft() - child.getTranslationX() + group.getScrollX();
+            float cy = y - child.getTop() - child.getTranslationY() + group.getScrollY();
+            Switch found = findSwitchUnder(child, cx, cy, depth - 1);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private void resetSwitchTouchState() {
+        switchTouchRow = null;
+        switchTouchTarget = null;
+        switchTouchPosition = -1;
+        switchTouchTracking = false;
+        switchTouchDragging = false;
+    }
+
+    private void dispatchSwitchRowClick() {
+        View row = switchTouchRow;
+        int position = switchTouchPosition;
+        if (row == null || position < 0) {
+            return;
+        }
+        if (getAdapter() != null && position >= getAdapter().getItemCount()) {
+            return;
+        }
+        if (onItemClickListenerExtended != null) {
+            onItemClickListenerExtended.onItemClick(row, position, switchTouchDownX - row.getX(), switchTouchDownY - row.getY());
+        } else if (onItemClickListener != null) {
+            onItemClickListener.onItemClick(row, position);
+        }
+    }
+
+    private boolean handleSwitchTouchEvent(MotionEvent ev) {
+        final int action = ev.getActionMasked();
+        final float x = ev.getX();
+        final float y = ev.getY();
+        if (action == MotionEvent.ACTION_DOWN) {
+            resetSwitchTouchState();
+            View row = findChildViewUnder(x, y);
+            if (row == null) {
+                return false;
+            }
+            Switch sw = findSwitchUnder(row, x - row.getX(), y - row.getY(), 3);
+            if (sw == null) {
+                return false;
+            }
+            switchTouchRow = row;
+            switchTouchTarget = sw;
+            switchTouchPosition = getChildAdapterPosition(row);
+            switchTouchDownX = switchTouchLastX = x;
+            switchTouchDownY = y;
+            switchTouchTracking = true;
+            sw.beginGlasmioPress();
+            return false;
+        }
+        if (!switchTouchTracking || switchTouchTarget == null) {
+            return false;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            float dx = x - switchTouchDownX;
+            float dy = y - switchTouchDownY;
+            if (!switchTouchDragging) {
+                if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx)) {
+                    switchTouchTarget.cancelGlasmioPress();
+                    resetSwitchTouchState();
+                    return false;
+                }
+                if (Math.abs(dx) > touchSlop && Math.abs(dx) >= Math.abs(dy)) {
+                    switchTouchDragging = true;
+                    cancelClickRunnables(true);
+                    if (gestureDetector != null) {
+                        MotionEvent cancel = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+                        gestureDetector.onTouchEvent(cancel);
+                        cancel.recycle();
+                    }
+                    switchTouchTarget.dragGlasmioPress(x - switchTouchLastX);
+                    switchTouchLastX = x;
+                    return true;
+                }
+                return false;
+            }
+            switchTouchTarget.dragGlasmioPress(x - switchTouchLastX);
+            switchTouchLastX = x;
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            Switch sw = switchTouchTarget;
+            if (switchTouchDragging) {
+                boolean target = sw.getProgress() >= 0.5f;
+                boolean oldChecked = sw.isChecked();
+                if (target != oldChecked) {
+                    sw.finishGlasmioDrag(false);
+                    dispatchSwitchRowClick();
+                } else {
+                    sw.finishGlasmioDrag(true);
+                }
+                resetSwitchTouchState();
+                return true;
+            }
+            resetSwitchTouchState();
+            sw.endGlasmioPress();
+            return false;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            boolean wasDragging = switchTouchDragging;
+            switchTouchTarget.cancelGlasmioPress();
+            resetSwitchTouchState();
+            return wasDragging;
+        }
+        return false;
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         final int action = ev.getAction();
@@ -2209,6 +2357,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             if (activeTouches == 0 && adaptiveOverScroll) {
                 setOverScrollMode(OVER_SCROLL_NEVER);
             }
+        }
+
+        if (handleSwitchTouchEvent(ev)) {
+            return true;
         }
 
         FastScroll fastScroll = getFastScroll();

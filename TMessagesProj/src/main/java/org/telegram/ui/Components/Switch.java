@@ -123,12 +123,13 @@ public class Switch extends View {
 
         setHapticFeedbackEnabled(true);
         pressSpring = new org.telegram.ui.Components.liquid.GlassSpring(spring -> {
-            pressProgress = spring.getValue();
+            pressProgress = Math.max(0f, Math.min(1f, spring.getValue()));
             invalidate();
         });
     }
 
     public void beginGlasmioPress() {
+        if (pressHeld) return;
         pressHeld = true;
         pressStartTime = SystemClock.uptimeMillis();
         dragTotalDx = 0f;
@@ -158,20 +159,61 @@ public class Switch extends View {
         if (pressDragging) {
             boolean target = progress >= 0.5f;
             pressDragging = false;
-            if (target != isChecked) {
-                isChecked = target;
-                if (onCheckedChangeListener != null) {
+            if (onCheckedChangeListener != null) {
+                if (target != isChecked) {
+                    isChecked = target;
                     onCheckedChangeListener.onCheckedChanged(this, target);
-                } else {
-                    progress = pressProgressAtDown;
-                    invalidate();
                 }
+                if (attachedToWindow) {
+                    animateToCheckedState(target);
+                } else {
+                    setProgress(target ? 1f : 0f);
+                }
+            } else if (target != isChecked) {
+                progress = pressProgressAtDown;
+                invalidate();
+            } else if (attachedToWindow) {
+                animateToCheckedState(isChecked);
+            } else {
+                setProgress(isChecked ? 1f : 0f);
             }
         }
+        scheduleGlasmioUnlift();
+    }
+
+    /** Ends a drag handled by RecyclerListView. If rollbackToChecked, the thumb springs back without changing state. */
+    public void finishGlasmioDrag(boolean rollbackToChecked) {
+        if (!pressHeld && !pressDragging) return;
+        pressHeld = false;
+        pressDragging = false;
+        dragTotalDx = 0f;
+        if (rollbackToChecked) {
+            if (attachedToWindow) {
+                animateToCheckedState(isChecked);
+            } else {
+                setProgress(isChecked ? 1f : 0f);
+            }
+        }
+        scheduleGlasmioUnlift();
+    }
+
+    private void scheduleGlasmioUnlift() {
         long held = SystemClock.uptimeMillis() - pressStartTime;
         long delay = Math.max(0L, 220L - held);
         removeCallbacks(unliftRunnable);
         postDelayed(unliftRunnable, delay);
+    }
+
+    private void resetGlasmioPress() {
+        removeCallbacks(unliftRunnable);
+        pressHeld = false;
+        pressDragging = false;
+        dragTotalDx = 0f;
+        pressProgress = 0f;
+        if (pressSpring != null) {
+            pressSpring.snapTo(0f);
+        }
+        invalidate();
     }
 
     public void cancelGlasmioPress() {
@@ -361,16 +403,14 @@ public class Switch extends View {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         attachedToWindow = true;
+        resetGlasmioPress();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attachedToWindow = false;
-        removeCallbacks(unliftRunnable);
-        if (pressSpring != null) pressSpring.stop();
-        pressHeld = false;
-        pressDragging = false;
+        resetGlasmioPress();
     }
 
     public void setOnCheckedChangeListener(OnCheckedChangeListener listener) {
@@ -395,6 +435,9 @@ public class Switch extends View {
             }
         }
         setDrawIconType(iconType, animated);
+        if (!animated) {
+            resetGlasmioPress();
+        }
     }
 
     public void setIcon(int icon) {
@@ -618,7 +661,7 @@ public class Switch extends View {
             final float restingTop = AndroidUtilities.dpf2(2f);
             final float restingWidth = AndroidUtilities.dpf2(37f);
             final float restingHeight = AndroidUtilities.dpf2(24f);
-            final float press = a == 0 ? pressProgress : 0f;
+            final float press = a == 0 ? Math.max(0f, Math.min(1f, pressProgress)) : 0f;
             final float centerX = restingLeft + restingWidth / 2f;
             final float centerY = restingTop + restingHeight / 2f;
             final float thumbWidth = restingWidth + (AndroidUtilities.dpf2(58f) - restingWidth) * press;
