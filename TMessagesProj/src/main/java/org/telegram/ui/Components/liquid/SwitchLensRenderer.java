@@ -1,13 +1,14 @@
 package org.telegram.ui.Components.liquid;
 
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.RenderEffect;
-import android.graphics.RenderNode;
 import android.graphics.RuntimeShader;
+import android.graphics.Shader;
 
 import androidx.annotation.RequiresApi;
 
@@ -15,26 +16,23 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 
 /**
- * Hardware lens for the lifted Glasmio switch thumb. It renders the real sampled page/row
- * backdrop plus the current track into a RenderNode, then runs the AGSL refraction/lens
- * optics pass over it. The release blur is evaluated by the shader itself so the effect
- * stays a single RuntimeShaderEffect (the same proven path used by the back-button glow).
+ * Hardware lens for the lifted Glasmio switch thumb. The real sampled page backdrop is bound
+ * as the shader's content input; the current track is composited procedurally in local canvas
+ * pixels, then the AGSL refraction/blur/ring optics run in a single RuntimeShader paint pass.
  */
 @RequiresApi(api = 33)
 public final class SwitchLensRenderer {
-    private final RenderNode node = new RenderNode("GlasmioSwitchLens");
     private final RuntimeShader shader;
-    private final RenderEffect shaderEffect;
-    private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final RectF tmpRect = new RectF();
-    private final float pad = AndroidUtilities.dpf2(72f);
+    private final Paint lensPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF drawRect = new RectF();
+    private final Matrix bitmapMatrix = new Matrix();
+    private BitmapShader backdropShader;
+    private Bitmap lastBackdrop;
 
     public SwitchLensRenderer() {
         String code = AndroidUtilities.readRes(R.raw.glass_switch_lens);
         shader = new RuntimeShader(code);
-        shaderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content");
+        lensPaint.setShader(shader);
     }
 
     /**
@@ -46,38 +44,25 @@ public final class SwitchLensRenderer {
                      Bitmap backdrop, float backdropLeft, float backdropTop,
                      float backdropWidth, float backdropHeight) {
         if (width <= 0f || height <= 0f) return;
-        float nodeW = width + 2f * pad;
-        float nodeH = height + 2f * pad;
-        int nw = Math.max(1, (int) Math.ceil(nodeW));
-        int nh = Math.max(1, (int) Math.ceil(nodeH));
-        node.setPosition(0, 0, nw, nh);
-
-        float originX = centerX - nodeW / 2f;
-        float originY = centerY - nodeH / 2f;
-        float tx = trackLeft - originX;
-        float ty = trackTop - originY;
-
-        Canvas rc = node.beginRecording();
-        if (backdrop != null && !backdrop.isRecycled() && backdropWidth > 0f && backdropHeight > 0f) {
-            float left = backdropLeft - originX;
-            float top = backdropTop - originY;
-            tmpRect.set(left, top, left + backdropWidth, top + backdropHeight);
-            rc.drawBitmap(backdrop, null, tmpRect, bitmapPaint);
-        } else {
-            cardPaint.setColor(cardColor);
-            rc.drawRect(0, 0, nw, nh, cardPaint);
+        if (backdrop == null || backdrop.isRecycled() || backdropWidth <= 0f || backdropHeight <= 0f) {
+            return;
         }
-        trackPaint.setColor(trackColor);
-        float radius = trackHeight / 2f;
-        rc.drawRoundRect(tx, ty, tx + trackWidth, ty + trackHeight, radius, radius, trackPaint);
-        node.endRecording();
+        final float p = Math.max(0f, Math.min(1f, press));
+        final float density = AndroidUtilities.density;
+        final float thickness = AndroidUtilities.dpf2(11f) * (0.72f + 0.55f * p);
+        final float ta = 0.24f * p;
 
-        float p = Math.max(0f, Math.min(1f, press));
-        float density = AndroidUtilities.density;
-        float thickness = AndroidUtilities.dpf2(11f) * (0.72f + 0.55f * p);
-        float ta = 0.24f * p;
-        shader.setFloatUniform("resolution", nodeW, nodeH);
-        shader.setFloatUniform("center", nodeW / 2f, nodeH / 2f);
+        if (backdropShader == null || lastBackdrop != backdrop) {
+            lastBackdrop = backdrop;
+            backdropShader = new BitmapShader(backdrop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            shader.setInputShader("content", backdropShader);
+        }
+        bitmapMatrix.reset();
+        bitmapMatrix.setScale(backdropWidth / backdrop.getWidth(), backdropHeight / backdrop.getHeight());
+        bitmapMatrix.postTranslate(backdropLeft, backdropTop);
+        backdropShader.setLocalMatrix(bitmapMatrix);
+
+        shader.setFloatUniform("center", centerX, centerY);
         shader.setFloatUniform("halfSize", width / 2f, height / 2f);
         shader.setFloatUniform("cornerRadius", height / 2f);
         shader.setFloatUniform("thickness", thickness);
@@ -92,12 +77,15 @@ public final class SwitchLensRenderer {
         shader.setFloatUniform("tintColor", Color.red(tintColor) / 255f * ta,
                 Color.green(tintColor) / 255f * ta, Color.blue(tintColor) / 255f * ta, ta);
         shader.setFloatUniform("highlightAlpha", 0.34f + 0.30f * p);
+        shader.setFloatUniform("trackCenter", trackLeft + trackWidth / 2f, trackTop + trackHeight / 2f);
+        shader.setFloatUniform("trackHalf", trackWidth / 2f, trackHeight / 2f);
+        shader.setFloatUniform("trackRadius", trackHeight / 2f);
+        shader.setFloatUniform("trackColor", Color.red(trackColor) / 255f,
+                Color.green(trackColor) / 255f, Color.blue(trackColor) / 255f, Color.alpha(trackColor) / 255f);
 
-        node.setRenderEffect(shaderEffect);
-
-        canvas.save();
-        canvas.translate(originX, originY);
-        canvas.drawRenderNode(node);
-        canvas.restore();
+        final float margin = AndroidUtilities.dpf2(28f);
+        drawRect.set(centerX - width / 2f - margin, centerY - height / 2f - margin,
+                centerX + width / 2f + margin, centerY + height / 2f + margin);
+        canvas.drawRect(drawRect, lensPaint);
     }
 }

@@ -1,6 +1,5 @@
 uniform shader content;
 
-uniform float2 resolution;
 uniform float2 center;
 uniform float2 halfSize;
 uniform float cornerRadius;
@@ -15,6 +14,10 @@ uniform float lift;
 uniform float materialOpacity;
 uniform float ringOpacity;
 uniform float shadowOpacity;
+uniform float2 trackCenter;
+uniform float2 trackHalf;
+uniform float trackRadius;
+uniform float4 trackColor;
 
 float sdRoundRect(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
@@ -32,23 +35,32 @@ float nativeGlassDisplacement(float signedDistance, float inverseHeight, float s
     return signedAmount * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));
 }
 
+half4 sourceContent(float2 uv) {
+    half4 col = content.eval(uv);
+    float sdT = sdRoundRect(uv - trackCenter, trackHalf, trackRadius);
+    float covT = clamp(0.5 - sdT, 0.0, 1.0);
+    half3 track = half3(trackColor.r, trackColor.g, trackColor.b);
+    col = half4(mix(col.rgb, track, half(covT)), half(1.0));
+    return col;
+}
+
 half4 sampleContent(float2 uv) {
     float radius = 6.0 * lensDensity * (1.0 - lift);
     if (radius < 0.35) {
-        return content.eval(uv);
+        return sourceContent(uv);
     }
-    half4 sum = content.eval(uv) * half(0.24);
+    half4 sum = sourceContent(uv) * half(0.24);
     float2 ax = float2(radius, 0.0);
     float2 ay = float2(0.0, radius);
-    sum += content.eval(uv + ax) * half(0.11);
-    sum += content.eval(uv - ax) * half(0.11);
-    sum += content.eval(uv + ay) * half(0.11);
-    sum += content.eval(uv - ay) * half(0.11);
+    sum += sourceContent(uv + ax) * half(0.11);
+    sum += sourceContent(uv - ax) * half(0.11);
+    sum += sourceContent(uv + ay) * half(0.11);
+    sum += sourceContent(uv - ay) * half(0.11);
     float2 diag = float2(radius * 0.70710678, radius * 0.70710678);
-    sum += content.eval(uv + diag) * half(0.08);
-    sum += content.eval(uv - diag) * half(0.08);
-    sum += content.eval(uv + float2(diag.x, -diag.y)) * half(0.08);
-    sum += content.eval(uv + float2(-diag.x, diag.y)) * half(0.08);
+    sum += sourceContent(uv + diag) * half(0.08);
+    sum += sourceContent(uv - diag) * half(0.08);
+    sum += sourceContent(uv + float2(diag.x, -diag.y)) * half(0.08);
+    sum += sourceContent(uv + float2(-diag.x, diag.y)) * half(0.08);
     return sum;
 }
 
@@ -68,7 +80,6 @@ half4 main(float2 fragCoord) {
     }
 
     float2 uv = fragCoord;
-    float targetR = coverage;
     if (sd < 0.0) {
         float sdx = sdRoundRect(p + float2(1.0, 0.0), halfSize, cornerRadius) - sd;
         float sdy = sdRoundRect(p + float2(0.0, 1.0), halfSize, cornerRadius) - sd;
@@ -95,11 +106,11 @@ half4 main(float2 fragCoord) {
     half4 tint = half4(half(tintColor.r), half(tintColor.g), half(tintColor.b), half(tintColor.a));
     col = half4(tint.rgb + col.rgb * (1.0 - tint.a), tint.a + col.a * (1.0 - tint.a));
     float edge = exp(-max(-sd, 0.0) / max(thickness * 0.35, 0.5));
-    col.rgb += half3(1.0, 1.0, 1.0) * half(edge * highlightAlpha);
+    col.rgb += half3(1.0, 1.0, 1.0) * half(edge * highlightAlpha * col.a);
     col *= half(coverage);
 
     half4 shadowCol = half4(0.0, 0.0, 0.0, half(shadow));
-    half4 ringCol = half4(1.0, 1.0, 1.0, half(ring));
+    half4 ringCol = half4(half(ring), half(ring), half(ring), half(ring));
     half4 result = col + shadowCol * (1.0 - col.a);
     result = ringCol + result * (1.0 - ringCol.a);
     return result;
