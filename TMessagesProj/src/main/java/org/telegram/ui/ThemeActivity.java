@@ -1189,6 +1189,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             updateMenuItem();
             checkCurrentDayNight();
+            if (actionBar != null) {
+                actionBar.updateColors();
+            }
+            if (pageGlassBackdrop != null) {
+                pageGlassBackdrop.updateAmbientColors();
+            }
+            if (fragmentView != null) {
+                fragmentView.invalidate();
+            }
         } else if (id == NotificationCenter.emojiPreviewThemesChanged) {
             if (themeListRow2 >= 0) {
                 listAdapter.notifyItemChanged(themeListRow2);

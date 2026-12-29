@@ -264,6 +264,9 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
                 }
             }
             if (backButtonBlurredGlassDrawable != null) {
+                if (backButtonBlurredGlassDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) {
+                    ((org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) backButtonBlurredGlassDrawable).updateColors();
+                }
                 android.graphics.drawable.LayerDrawable layer = new android.graphics.drawable.LayerDrawable(
                         new Drawable[]{backButtonBlurredGlassDrawable});
                 final int inset = dp(5);
@@ -2075,6 +2078,12 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         adaptive_updateColor();
+        if (backButtonBlurredGlassDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) {
+            ((org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) backButtonBlurredGlassDrawable).updateColors();
+            if (backButtonImageView != null) {
+                backButtonImageView.invalidate();
+            }
+        }
         if (additionalSubTitleOverlayContainer != null) {
             additionalSubTitleOverlayContainer.updateColors();
         }

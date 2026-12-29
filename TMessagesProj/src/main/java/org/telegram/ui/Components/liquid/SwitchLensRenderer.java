@@ -8,7 +8,6 @@ import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.RuntimeShader;
-import android.graphics.Shader;
 
 import androidx.annotation.RequiresApi;
 
@@ -17,8 +16,9 @@ import org.telegram.messenger.R;
 
 /**
  * Hardware lens for the lifted Glasmio switch thumb. It renders the real sampled page/row
- * backdrop plus the current track into a RenderNode, applies the resting blur, then runs
- * the AGSL refraction/lens optics pass over it.
+ * backdrop plus the current track into a RenderNode, then runs the AGSL refraction/lens
+ * optics pass over it. The release blur is evaluated by the shader itself so the effect
+ * stays a single RuntimeShaderEffect (the same proven path used by the back-button glow).
  */
 @RequiresApi(api = 33)
 public final class SwitchLensRenderer {
@@ -30,14 +30,11 @@ public final class SwitchLensRenderer {
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF tmpRect = new RectF();
     private final float pad = AndroidUtilities.dpf2(72f);
-    private RenderEffect lastEffect;
 
     public SwitchLensRenderer() {
         String code = AndroidUtilities.readRes(R.raw.glass_switch_lens);
         shader = new RuntimeShader(code);
-        shaderEffect = RenderEffect.createRuntimeShaderEffect(shader, "img");
-        node.setRenderEffect(shaderEffect);
-        node.setClipToBounds(false);
+        shaderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content");
     }
 
     /**
@@ -60,7 +57,7 @@ public final class SwitchLensRenderer {
         float tx = trackLeft - originX;
         float ty = trackTop - originY;
 
-        Canvas rc = node.beginRecording(nw, nh);
+        Canvas rc = node.beginRecording();
         if (backdrop != null && !backdrop.isRecycled() && backdropWidth > 0f && backdropHeight > 0f) {
             float left = backdropLeft - originX;
             float top = backdropTop - originY;
@@ -96,16 +93,7 @@ public final class SwitchLensRenderer {
                 Color.green(tintColor) / 255f * ta, Color.blue(tintColor) / 255f * ta, ta);
         shader.setFloatUniform("highlightAlpha", 0.34f + 0.30f * p);
 
-        RenderEffect effect = shaderEffect;
-        float blur = AndroidUtilities.dpf2(6f) * (1f - p);
-        if (blur > 0.05f) {
-            effect = RenderEffect.createChainEffect(shaderEffect,
-                    RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
-        }
-        if (effect != lastEffect) {
-            lastEffect = effect;
-            node.setRenderEffect(effect);
-        }
+        node.setRenderEffect(shaderEffect);
 
         canvas.save();
         canvas.translate(originX, originY);

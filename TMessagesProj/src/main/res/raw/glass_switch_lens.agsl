@@ -1,4 +1,4 @@
-uniform shader img;
+uniform shader content;
 
 uniform float2 resolution;
 uniform float2 center;
@@ -30,6 +30,26 @@ float nativeGaussianTail(float value) {
 float nativeGlassDisplacement(float signedDistance, float inverseHeight, float signedAmount) {
     float u = clamp(-signedDistance * inverseHeight, 0.0, 1.0);
     return signedAmount * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));
+}
+
+half4 sampleContent(float2 uv) {
+    float radius = 6.0 * lensDensity * (1.0 - lift);
+    if (radius < 0.35) {
+        return content.eval(uv);
+    }
+    half4 sum = content.eval(uv) * half(0.24);
+    float2 ax = float2(radius, 0.0);
+    float2 ay = float2(0.0, radius);
+    sum += content.eval(uv + ax) * half(0.11);
+    sum += content.eval(uv - ax) * half(0.11);
+    sum += content.eval(uv + ay) * half(0.11);
+    sum += content.eval(uv - ay) * half(0.11);
+    float2 diag = float2(radius * 0.70710678, radius * 0.70710678);
+    sum += content.eval(uv + diag) * half(0.08);
+    sum += content.eval(uv - diag) * half(0.08);
+    sum += content.eval(uv + float2(diag.x, -diag.y)) * half(0.08);
+    sum += content.eval(uv + float2(-diag.x, diag.y)) * half(0.08);
+    return sum;
 }
 
 half4 main(float2 fragCoord) {
@@ -68,7 +88,7 @@ half4 main(float2 fragCoord) {
         uv = center + (uv - center) / max(magnification, 1.0);
     }
 
-    half4 col = img.eval(uv);
+    half4 col = sampleContent(uv);
     // Native control face: lift adds a slight brightness lift in proportion to darkness.
     half luma = dot(col.rgb, half3(0.2126, 0.7152, 0.0722));
     col.rgb += half3(0.1, 0.1, 0.1) * (half(1.0) - luma) * half(materialOpacity);

@@ -771,11 +771,6 @@ public class Switch extends View {
             canvasToDraw.scale(scale, scale);
             if (a == 0) {
                 if (press > 0.001f) {
-                    int shadowAlpha = Math.round(42f * press);
-                    paint.setColor(Color.argb(shadowAlpha, 0, 0, 0));
-                    canvasToDraw.drawRoundRect(thumbLeft + AndroidUtilities.dpf2(1f), thumbTop + AndroidUtilities.dpf2(2.4f),
-                            thumbLeft + thumbWidth - AndroidUtilities.dpf2(1f), thumbTop + thumbHeight + AndroidUtilities.dpf2(2.4f),
-                            thumbHeight / 2f, thumbHeight / 2f, paint);
                     if (Build.VERSION.SDK_INT >= 33) {
                         if (lensRenderer == null) {
                             lensRenderer = new org.telegram.ui.Components.liquid.SwitchLensRenderer();
@@ -793,6 +788,11 @@ public class Switch extends View {
                                 resolveCardColor(), trackNow, onTrack, press, isDark,
                                 lensBackdrop, lensBackdropLeft, lensBackdropTop, lensBackdropWidth, lensBackdropHeight);
                     } else {
+                        int shadowAlpha = Math.round(42f * press);
+                        paint.setColor(Color.argb(shadowAlpha, 0, 0, 0));
+                        canvasToDraw.drawRoundRect(thumbLeft + AndroidUtilities.dpf2(1f), thumbTop + AndroidUtilities.dpf2(2.4f),
+                                thumbLeft + thumbWidth - AndroidUtilities.dpf2(1f), thumbTop + thumbHeight + AndroidUtilities.dpf2(2.4f),
+                                thumbHeight / 2f, thumbHeight / 2f, paint);
                         paint.setColor(0xFFFFFFFF);
                         paint.setAlpha(Math.round(255 * press));
                         canvasToDraw.drawRoundRect(thumbLeft, thumbTop, thumbLeft + thumbWidth, thumbTop + thumbHeight,
