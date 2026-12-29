@@ -55,6 +55,7 @@ import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.liquid.PageGlassBackdrop;
 import org.telegram.ui.Components.voip.VoIPHelper;
 
 import java.io.File;
@@ -64,6 +65,7 @@ public class DataSettingsActivity extends BaseFragment {
 
     private ListAdapter listAdapter;
     private RecyclerListView listView;
+    private PageGlassBackdrop pageGlassBackdrop;
     @SuppressWarnings("FieldCanBeLocal")
     private LinearLayoutManager layoutManager;
 
@@ -278,18 +280,11 @@ public class DataSettingsActivity extends BaseFragment {
 
         listAdapter = new ListAdapter(context);
 
-        final org.telegram.ui.Components.blur3.source.BlurredBackgroundSourceRenderNode backGlassSource =
-                android.os.Build.VERSION.SDK_INT >= 33 ? new org.telegram.ui.Components.blur3.source.BlurredBackgroundSourceRenderNode(null) : null;
         fragmentView = new FrameLayout(context) {
             @Override
             protected void dispatchDraw(android.graphics.Canvas canvas) {
-                if (backGlassSource != null && !backGlassSource.inRecording()) {
-                    final int w = getMeasuredWidth(), h = getMeasuredHeight();
-                    if (w > 0 && h > 0) {
-                        android.graphics.Canvas rc = backGlassSource.beginRecording(w, h);
-                        rc.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
-                        backGlassSource.endRecording();
-                    }
+                if (pageGlassBackdrop != null) {
+                    pageGlassBackdrop.recordSource();
                 }
                 super.dispatchDraw(canvas);
             }
@@ -308,9 +303,10 @@ public class DataSettingsActivity extends BaseFragment {
         };
         listView.setSections();
         actionBar.setAdaptiveBackground(listView);
-        if (backGlassSource != null) {
+        pageGlassBackdrop = new PageGlassBackdrop(context, frameLayout, listView, actionBar, getResourceProvider());
+        if (pageGlassBackdrop.getSource() != null) {
             org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory backGlassFactory =
-                    new org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory(backGlassSource);
+                    new org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory(pageGlassBackdrop.getSource());
             backGlassFactory.setLiquidGlassEffectAllowed(org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS));
             backGlassFactory.setSourceRootView(new org.telegram.ui.Components.chat.ViewPositionWatcher(frameLayout), frameLayout);
             actionBar.setBackButtonGlassFactory(backGlassFactory,
@@ -648,6 +644,9 @@ public class DataSettingsActivity extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
+        if (pageGlassBackdrop != null) {
+            pageGlassBackdrop.updateAmbientColors();
+        }
         loadCacheSize();
         rebindAll();
         updateRows(false);

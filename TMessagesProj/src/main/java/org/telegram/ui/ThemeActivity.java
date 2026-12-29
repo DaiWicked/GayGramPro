@@ -132,6 +132,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private ListAdapter listAdapter;
     private RecyclerListView listView;
+    private org.telegram.ui.Components.liquid.PageGlassBackdrop pageGlassBackdrop;
     @SuppressWarnings("FieldCanBeLocal")
     private LinearLayoutManager layoutManager;
     private ThemesHorizontalListCell themesHorizontalListCell;
@@ -1359,18 +1360,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         listAdapter = new ListAdapter(context);
 
-        final org.telegram.ui.Components.blur3.source.BlurredBackgroundSourceRenderNode backGlassSource =
-                Build.VERSION.SDK_INT >= 33 ? new org.telegram.ui.Components.blur3.source.BlurredBackgroundSourceRenderNode(null) : null;
         FrameLayout frameLayout = new FrameLayout(context) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                if (backGlassSource != null && !backGlassSource.inRecording()) {
-                    final int w = getMeasuredWidth(), h = getMeasuredHeight();
-                    if (w > 0 && h > 0) {
-                        Canvas rc = backGlassSource.beginRecording(w, h);
-                        rc.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
-                        backGlassSource.endRecording();
-                    }
+                if (pageGlassBackdrop != null) {
+                    pageGlassBackdrop.recordSource();
                 }
                 super.dispatchDraw(canvas);
             }
@@ -1386,9 +1380,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         actionBar.setAdaptiveBackground(listView);
-        if (backGlassSource != null) {
+        pageGlassBackdrop = new org.telegram.ui.Components.liquid.PageGlassBackdrop(context, frameLayout, listView, actionBar, getResourceProvider());
+        if (pageGlassBackdrop.getSource() != null) {
             org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory backGlassFactory =
-                    new org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory(backGlassSource);
+                    new org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory(pageGlassBackdrop.getSource());
             backGlassFactory.setLiquidGlassEffectAllowed(org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS));
             backGlassFactory.setSourceRootView(new org.telegram.ui.Components.chat.ViewPositionWatcher(frameLayout), frameLayout);
             actionBar.setBackButtonGlassFactory(backGlassFactory,
@@ -1851,6 +1846,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void onResume() {
         super.onResume();
+        if (pageGlassBackdrop != null) {
+            pageGlassBackdrop.updateAmbientColors();
+        }
         if (listAdapter != null) {
             updateRows(true);
         }

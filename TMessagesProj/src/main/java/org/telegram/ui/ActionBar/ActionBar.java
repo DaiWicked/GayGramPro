@@ -93,6 +93,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
     private Drawable backButtonBlurredGlassDrawable;
     private org.telegram.ui.Components.liquid.GlassBackButtonFeedback backButtonFeedback;
     private org.telegram.ui.Components.liquid.GlassPressGlowDrawable backButtonPressGlow;
+    private org.telegram.ui.Components.liquid.GlasmioPressGlowDrawable backButtonGlassGlowDrawable;
     private final SimpleTextView[] titleTextView = new SimpleTextView[2];
     private SimpleTextView subtitleTextView;
     private SimpleTextView additionalSubtitleTextView;
@@ -213,7 +214,11 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
                     if (backButtonGlassDrawable instanceof org.telegram.ui.Components.GlassBackButtonDrawable) {
                         ((org.telegram.ui.Components.GlassBackButtonDrawable) backButtonGlassDrawable).setPressProgress(press);
                     }
-                    if (backButtonPressGlow != null) {
+                    if (backButtonGlassGlowDrawable != null
+                            && backButtonImageView != null
+                            && backButtonImageView.getBackground() == backButtonGlassGlowDrawable) {
+                        backButtonGlassGlowDrawable.setGlow(glow, dissipation, touchX, touchY, dark);
+                    } else if (backButtonPressGlow != null) {
                         backButtonPressGlow.setState(glow, dissipation, touchX, touchY, dark);
                     }
                     if (backButtonImageView != null) {
@@ -261,10 +266,22 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
             if (backButtonBlurredGlassDrawable != null) {
                 android.graphics.drawable.LayerDrawable layer = new android.graphics.drawable.LayerDrawable(
                         new Drawable[]{backButtonBlurredGlassDrawable});
-                layer.setLayerInset(0, dp(5), dp(5), dp(5), dp(5));
-                backButtonImageView.setBackgroundDrawable(layer);
+                final int inset = dp(5);
+                layer.setLayerInset(0, inset, inset, inset, inset);
+                if (backButtonGlassGlowDrawable == null) {
+                    backButtonGlassGlowDrawable = new org.telegram.ui.Components.liquid.GlasmioPressGlowDrawable();
+                }
+                backButtonGlassGlowDrawable.setContent(layer, inset);
+                backButtonImageView.setForeground(null);
+                backButtonImageView.setBackgroundDrawable(backButtonGlassGlowDrawable);
                 return;
             }
+        }
+        if (backButtonGlassGlowDrawable != null) {
+            backButtonGlassGlowDrawable.clearGlow();
+        }
+        if (backButtonImageView != null && backButtonPressGlow != null) {
+            backButtonImageView.setForeground(backButtonPressGlow);
         }
         if (backButtonGlassDrawable == null) {
             backButtonGlassDrawable = new org.telegram.ui.Components.GlassBackButtonDrawable();
