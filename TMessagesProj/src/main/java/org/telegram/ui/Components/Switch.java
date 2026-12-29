@@ -785,7 +785,7 @@ public class Switch extends View {
                         lensRenderer.draw(canvasToDraw, centerX, centerY, thumbWidth, thumbHeight,
                                 AndroidUtilities.dpf2(0f), AndroidUtilities.dpf2(0f),
                                 AndroidUtilities.dpf2(63f), AndroidUtilities.dpf2(28f),
-                                resolveCardColor(), trackNow, onTrack, press, isDark,
+                                resolveCardColor(), trackNow, 0, press, isDark,
                                 lensBackdrop, lensBackdropLeft, lensBackdropTop, lensBackdropWidth, lensBackdropHeight);
                     } else {
                         int shadowAlpha = Math.round(42f * press);
