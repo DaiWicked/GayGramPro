@@ -150,14 +150,6 @@ public class GlasmioPressGlowDrawable extends Drawable {
     }
 
     @Override
-    public void setCallback(Callback cb) {
-        super.setCallback(cb);
-        if (content != null) {
-            content.setCallback(cb);
-        }
-    }
-
-    @Override
     public boolean setVisible(boolean visible, boolean restart) {
         final boolean changed = super.setVisible(visible, restart);
         if (content != null) {
@@ -195,6 +187,10 @@ public class GlasmioPressGlowDrawable extends Drawable {
         final android.graphics.Rect bounds = getBounds();
         if (bounds.isEmpty()) {
             return;
+        }
+        final Callback callback = getCallback();
+        if (content.getCallback() != callback) {
+            content.setCallback(callback);
         }
         if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated() || (!hasPress && pressGlow <= 0.001f)) {
             content.setBounds(bounds);
