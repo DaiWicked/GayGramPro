@@ -73,8 +73,8 @@ import kotlin.math.roundToInt
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropProvider
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
-import io.github.neoruaa.glasmio.glass.glassBackdropSource
 import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.conditionalLayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.scrollEdgeContentFade
@@ -194,12 +194,17 @@ fun ExtensionCenterScreen(host: ExtensionCenterHost) {
                 }
 
                 // The single page backdrop source: ambient backdrop + scrolling grouped list.
-                // Glasmio 0.1.7 exposes bounded capture only through glassBackdropSource()
-                // (public layerBackdrop overloads cannot pass maxCaptureHeight).
+                // Reuse the recorded page display list for both the visible draw and the bounded
+                // top capture so child DrawModifierNodes do not execute twice per scroll frame.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .glassBackdropSource(pageBackdrop, maxCaptureHeight = captureHeight)
+                        .conditionalLayerBackdrop(
+                            backdrop = pageBackdrop,
+                            captureEnabled = true,
+                            maxCaptureHeight = captureHeight,
+                            reuseContent = true,
+                        )
                         .trackBackdropPosition(pageBackdrop)
                 ) {
                     AmbientBackdrop(dark = dark)
