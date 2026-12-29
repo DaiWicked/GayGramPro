@@ -2240,7 +2240,17 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         return null;
     }
 
+    private void setParentDisallowIntercept(boolean disallow) {
+        ViewParent parent = getParent();
+        if (parent != null) {
+            parent.requestDisallowInterceptTouchEvent(disallow);
+        }
+    }
+
     private void resetSwitchTouchState() {
+        if (switchTouchTracking) {
+            setParentDisallowIntercept(false);
+        }
         switchTouchRow = null;
         switchTouchTarget = null;
         switchTouchPosition = -1;
@@ -2363,14 +2373,25 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             return true;
         }
 
+        boolean consumedByOverlay = false;
         FastScroll fastScroll = getFastScroll();
         if (fastScroll != null && fastScroll.isVisible && fastScroll.isMoving && (ev.getActionMasked() != MotionEvent.ACTION_UP && ev.getActionMasked() != MotionEvent.ACTION_CANCEL)) {
-            return true;
+            consumedByOverlay = true;
+        } else if (sectionsAdapter != null && pinnedHeader != null && pinnedHeader.getAlpha() != 0 && pinnedHeader.dispatchTouchEvent(ev)) {
+            consumedByOverlay = true;
         }
-        if (sectionsAdapter != null && pinnedHeader != null && pinnedHeader.getAlpha() != 0 && pinnedHeader.dispatchTouchEvent(ev)) {
-            return true;
+        final boolean result = consumedByOverlay || super.dispatchTouchEvent(ev);
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && switchTouchTracking) {
+            if (consumedByOverlay) {
+                if (switchTouchTarget != null) {
+                    switchTouchTarget.cancelGlasmioPress();
+                }
+                resetSwitchTouchState();
+            } else {
+                setParentDisallowIntercept(true);
+            }
         }
-        return super.dispatchTouchEvent(ev);
+        return result;
     }
 
     int emptyViewAnimateToVisibility;
