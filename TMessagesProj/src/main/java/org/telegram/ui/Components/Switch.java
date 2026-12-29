@@ -96,6 +96,12 @@ public class Switch extends View {
     private long pressStartTime;
     private float dragTotalDx;
     private boolean pressDragging;
+    private Bitmap lensBackdrop;
+    private float lensBackdropLeft;
+    private float lensBackdropTop;
+    private float lensBackdropWidth;
+    private float lensBackdropHeight;
+    private boolean suppressDrawForCapture;
     private final Runnable unliftRunnable = () -> {
         if (!pressHeld && pressSpring != null) {
             pressSpring.animateTo(0f, 0.7f, 157.91367f);
@@ -124,12 +130,16 @@ public class Switch extends View {
         setHapticFeedbackEnabled(true);
         pressSpring = new org.telegram.ui.Components.liquid.GlassSpring(spring -> {
             pressProgress = Math.max(0f, Math.min(1f, spring.getValue()));
+            if (pressProgress <= 0.01f && !pressHeld) {
+                releaseLensBackdrop();
+            }
             invalidate();
         });
     }
 
     public void beginGlasmioPress() {
         if (pressHeld) return;
+        captureLensBackdrop();
         pressHeld = true;
         pressStartTime = SystemClock.uptimeMillis();
         dragTotalDx = 0f;
@@ -213,7 +223,77 @@ public class Switch extends View {
         if (pressSpring != null) {
             pressSpring.snapTo(0f);
         }
+        releaseLensBackdrop();
         invalidate();
+    }
+
+    private void releaseLensBackdrop() {
+        if (lensBackdrop != null) {
+            lensBackdrop.recycle();
+            lensBackdrop = null;
+        }
+    }
+
+    private void captureLensBackdrop() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        final int vw = getMeasuredWidth();
+        final int vh = getMeasuredHeight();
+        if (vw <= 0 || vh <= 0) return;
+        final View root = getRootView();
+        if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) return;
+        View captureTarget = root;
+        ViewParent parent = getParent();
+        while (parent instanceof View) {
+            if (parent instanceof RecyclerListView) {
+                ViewParent listParent = parent.getParent();
+                if (listParent instanceof View && ((View) listParent).getWidth() > 0 && ((View) listParent).getHeight() > 0) {
+                    captureTarget = (View) listParent;
+                }
+                break;
+            }
+            parent = ((View) parent).getParent();
+        }
+        final float trackWidth = AndroidUtilities.dpf2(63f);
+        final float trackHeight = AndroidUtilities.dpf2(28f);
+        final float scale = Math.min(vw / trackWidth, vh / trackHeight);
+        final float offsetX = (vw - trackWidth * scale) / 2f;
+        final float offsetY = (vh - trackHeight * scale) / 2f;
+        final float pad = AndroidUtilities.dpf2(72f);
+        final int capW = Math.max(1, (int) Math.ceil((trackWidth + 2f * pad) * scale));
+        final int capH = Math.max(1, (int) Math.ceil((trackHeight + 2f * pad) * scale));
+        try {
+            if (lensBackdrop == null || lensBackdrop.getWidth() != capW || lensBackdrop.getHeight() != capH) {
+                releaseLensBackdrop();
+                lensBackdrop = Bitmap.createBitmap(capW, capH, Bitmap.Config.ARGB_8888);
+            }
+            final int[] swLoc = new int[2];
+            final int[] rootLoc = new int[2];
+            getLocationInWindow(swLoc);
+            captureTarget.getLocationInWindow(rootLoc);
+            final float trackCenterX = offsetX + trackWidth * scale / 2f;
+            final float trackCenterY = offsetY + trackHeight * scale / 2f;
+            final int leftWindow = Math.round(swLoc[0] + trackCenterX - capW / 2f);
+            final int topWindow = Math.round(swLoc[1] + trackCenterY - capH / 2f);
+
+            Canvas bc = new Canvas(lensBackdrop);
+            lensBackdrop.eraseColor(resolveCardColor());
+            bc.save();
+            bc.translate(rootLoc[0] - leftWindow, rootLoc[1] - topWindow);
+            suppressDrawForCapture = true;
+            try {
+                captureTarget.draw(bc);
+            } catch (Throwable ignored) {
+            } finally {
+                suppressDrawForCapture = false;
+                bc.restore();
+            }
+            lensBackdropLeft = (leftWindow - swLoc[0] - offsetX) / scale;
+            lensBackdropTop = (topWindow - swLoc[1] - offsetY) / scale;
+            lensBackdropWidth = capW / scale;
+            lensBackdropHeight = capH / scale;
+        } catch (Throwable t) {
+            releaseLensBackdrop();
+        }
     }
 
     public void cancelGlasmioPress() {
@@ -531,6 +611,9 @@ public class Switch extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (suppressDrawForCapture) {
+            return;
+        }
         if (getVisibility() != VISIBLE) {
             return;
         }
@@ -707,7 +790,8 @@ public class Switch extends View {
                         lensRenderer.draw(canvasToDraw, centerX, centerY, thumbWidth, thumbHeight,
                                 AndroidUtilities.dpf2(0f), AndroidUtilities.dpf2(0f),
                                 AndroidUtilities.dpf2(63f), AndroidUtilities.dpf2(28f),
-                                resolveCardColor(), trackNow, onTrack, press);
+                                resolveCardColor(), trackNow, onTrack, press, isDark,
+                                lensBackdrop, lensBackdropLeft, lensBackdropTop, lensBackdropWidth, lensBackdropHeight);
                     } else {
                         paint.setColor(0xFFFFFFFF);
                         paint.setAlpha(Math.round(255 * press));

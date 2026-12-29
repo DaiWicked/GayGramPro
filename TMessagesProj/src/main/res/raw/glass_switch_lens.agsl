@@ -10,20 +10,45 @@ uniform float refractIntensity;
 uniform float magnification;
 uniform float4 tintColor;
 uniform float highlightAlpha;
+uniform float lensDensity;
+uniform float lift;
+uniform float materialOpacity;
+uniform float ringOpacity;
+uniform float shadowOpacity;
 
 float sdRoundRect(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
+float nativeGaussianTail(float value) {
+    float x = clamp(value, -2.0, 2.0);
+    float q = x * x;
+    return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;
+}
+
+float nativeGlassDisplacement(float signedDistance, float inverseHeight, float signedAmount) {
+    float u = clamp(-signedDistance * inverseHeight, 0.0, 1.0);
+    return signedAmount * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));
+}
+
 half4 main(float2 fragCoord) {
     float2 p = fragCoord - center;
     float sd = sdRoundRect(p, halfSize, cornerRadius);
     float coverage = clamp(0.5 - sd, 0.0, 1.0);
-    if (coverage <= 0.0) {
+
+    float dRing = sdRoundRect(p - float2(0.0, 8.0 * lensDensity), halfSize, cornerRadius);
+    float ring = clamp(nativeGaussianTail(dRing / (3.0 * lensDensity) * 0.70710678)
+        - nativeGaussianTail((dRing + 4.0 * lensDensity) / (3.0 * lensDensity) * 0.70710678), 0.0, 1.0) * ringOpacity;
+    float dShadow = sdRoundRect(p - float2(0.0, 7.0 * lensDensity), halfSize, cornerRadius);
+    float shadow = nativeGaussianTail(dShadow / (8.0 * lensDensity)) * shadowOpacity;
+
+    if (coverage <= 0.0 && ring <= 0.001 && shadow <= 0.001) {
         return half4(0.0);
     }
+
     float2 uv = fragCoord;
+    float targetR = coverage;
     if (sd < 0.0) {
         float sdx = sdRoundRect(p + float2(1.0, 0.0), halfSize, cornerRadius) - sd;
         float sdy = sdRoundRect(p + float2(0.0, 1.0), halfSize, cornerRadius) - sd;
@@ -35,12 +60,27 @@ half4 main(float2 fragCoord) {
         float h = sd < -thickness ? thickness : sqrt(max(-sd * (-2.0 * thickness - sd), 0.0));
         float len = (h + 8.0 * thickness) / max(-rv.z, 0.001);
         uv += rv.xy * len * refractIntensity;
+        float fullH = max(halfSize.y * 2.0, 0.001);
+        float innerHeight = 0.18 * fullH * lift;
+        float innerAmount = -0.3 * fullH * lift;
+        float innerDisplacement = nativeGlassDisplacement(sd, 1.0 / max(innerHeight, 0.0001), innerAmount);
+        uv += g * innerDisplacement;
         uv = center + (uv - center) / max(magnification, 1.0);
     }
+
     half4 col = img.eval(uv);
+    // Native control face: lift adds a slight brightness lift in proportion to darkness.
+    half luma = dot(col.rgb, half3(0.2126, 0.7152, 0.0722));
+    col.rgb += half3(0.1, 0.1, 0.1) * (half(1.0) - luma) * half(materialOpacity);
     half4 tint = half4(half(tintColor.r), half(tintColor.g), half(tintColor.b), half(tintColor.a));
     col = half4(tint.rgb + col.rgb * (1.0 - tint.a), tint.a + col.a * (1.0 - tint.a));
     float edge = exp(-max(-sd, 0.0) / max(thickness * 0.35, 0.5));
     col.rgb += half3(1.0, 1.0, 1.0) * half(edge * highlightAlpha);
-    return col * half(coverage);
+    col *= half(coverage);
+
+    half4 shadowCol = half4(0.0, 0.0, 0.0, half(shadow));
+    half4 ringCol = half4(1.0, 1.0, 1.0, half(ring));
+    half4 result = col + shadowCol * (1.0 - col.a);
+    result = ringCol + result * (1.0 - ringCol.a);
+    return result;
 }
