@@ -18,13 +18,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -61,16 +64,21 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.modifier.modifierLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -104,7 +112,6 @@ import io.github.neoruaa.glasmio.scaffold.rememberGlasmioFlingBehavior
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdgeState
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
 import kotlinx.coroutines.delay
 import org.telegram.ui.glass.ExtensionCenterHost
@@ -553,23 +560,124 @@ private fun ExtensionRowView(
             }
         }
         else -> {
-            GlasmioListRow(
+            ExtensionPlainRow(
                 modifier = rowBackground,
                 title = item.text,
                 subtitle = item.subtext.takeIf { it.isNotEmpty() },
                 detail = item.value.takeIf { it.isNotEmpty() },
+                titleColor = when {
+                    item.red -> colors.destructive
+                    item.accent -> accentColor
+                    else -> colors.content
+                },
                 onClick = {
                     onHaptic(ExtensionCenterHost.HAPTIC_TICK)
                     onItemClick(item)
                 },
-                showTopSeparator = false,
-                titleColor = when {
-                    item.red -> colors.destructive
-                    item.accent -> accentColor
-                    else -> Color.Unspecified
-                },
             )
         }
+    }
+}
+
+@Composable
+private fun ExtensionPlainRow(
+    modifier: Modifier,
+    title: String,
+    subtitle: String?,
+    detail: String?,
+    titleColor: Color,
+    onClick: () -> Unit,
+) {
+    val colors = LocalGlassColors.current
+    val hasSubtitle = subtitle != null
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (hasSubtitle) Modifier else Modifier.height(52.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (hasSubtitle) Modifier.heightIn(min = 68.dp)
+                    else Modifier.fillMaxHeight()
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = if (hasSubtitle) 12.dp else 0.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = title,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = IosTypography.body,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        modifier = Modifier.padding(end = 8.dp),
+                        style = IosTypography.subheadline,
+                        color = colors.secondaryContent,
+                    )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!detail.isNullOrEmpty()) {
+                    Text(
+                        text = detail,
+                        style = IosTypography.body,
+                        color = colors.secondaryContent,
+                        maxLines = 1,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .padding(end = 2.dp)
+                        .size(width = 8.dp, height = 22.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExtensionDisclosureChevron(colors.tertiaryContent)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Draws the disclosure glyph directly. Glasmio's SfIcon composes an async glyph loader
+ * (LaunchedEffect + SFSymbol) for every row, which is a measurable part of lazy-row
+ * prefetch cost. Geometry and tint match the chevron.forward glyph rendered by SfIcon.
+ */
+@Composable
+private fun ExtensionDisclosureChevron(tint: Color) {
+    Canvas(modifier = Modifier.requiredSize(22.dp)) {
+        val strokeWidth = 2.27.dp.toPx()
+        val path = Path().apply {
+            moveTo(center.x - 3.0.dp.toPx(), center.y - 5.95.dp.toPx())
+            lineTo(center.x + 2.9.dp.toPx(), center.y)
+            lineTo(center.x - 3.0.dp.toPx(), center.y + 5.95.dp.toPx())
+        }
+        drawPath(
+            path = path,
+            color = tint,
+            style = Stroke(
+                width = strokeWidth,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            ),
+        )
     }
 }
 
