@@ -74,6 +74,7 @@ public final class SwitchLensRenderer {
         shader.setFloatUniform("materialOpacity", p);
         shader.setFloatUniform("ringOpacity", (isDark ? 0.4f : 0.15f) * p);
         shader.setFloatUniform("shadowOpacity", 0.0018f * p);
+        shader.setFloatUniform("belowAmount", (50f + (9f - 50f) * p) * density);
         shader.setFloatUniform("tintColor", Color.red(tintColor) / 255f * ta,
                 Color.green(tintColor) / 255f * ta, Color.blue(tintColor) / 255f * ta, ta);
         shader.setFloatUniform("highlightAlpha", 0.34f + 0.30f * p);
