@@ -27,6 +27,7 @@ import android.widget.Toast;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AutoReplyManager;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.CustomDownloadPathHelper;
@@ -369,7 +370,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 .setChecked(org.telegram.messenger.MangoSettingsSync.isEnabled()));
         all.add(UItem.asSwitch(ITEM_HAPTIC_FEEDBACK, getString(R.string.GayGramHapticFeedbackTitle))
                 .setChecked(org.telegram.ui.haptics.HapticManager.isEnabled()));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (BuildConfig.DEBUG_VERSION && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             all.add(UItem.asButton(ITEM_LIQUID_GLASS, R.drawable.msg_theme,
                     getString(R.string.GayGramLiquidGlassTitle)));
         }
@@ -712,7 +713,7 @@ public class ExtensionFeaturesActivity extends BaseFragment {
                 return;
             }
             case ITEM_LIQUID_GLASS: {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (BuildConfig.DEBUG_VERSION && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     try {
                         Activity parent = getParentActivity();
                         Intent glassIntent = new Intent();
