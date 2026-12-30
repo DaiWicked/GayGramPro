@@ -49,18 +49,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.modifier.modifierLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.GlassColors
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosPageHorizontalPadding
@@ -70,10 +85,13 @@ import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.LocalGroupedListBackgroundAlpha
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
 import kotlin.math.roundToInt
+import io.github.neoruaa.glasmio.glass.ControlLensPaintedBackground
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropProvider
+import io.github.neoruaa.glasmio.glass.ModifierLocalControlLensBackground
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
+import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.conditionalLayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
@@ -85,7 +103,6 @@ import io.github.neoruaa.glasmio.preference.GlasmioSwitchPreference
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioFlingBehavior
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdgeState
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
-import io.github.neoruaa.glasmio.ui.glasmioGroupedListRowBackground
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
@@ -494,10 +511,17 @@ private fun ExtensionRowView(
 ) {
     val item = entry.item
     // Rows stay solid; only switches enable the native control-lens shader so the
-    // liquid thumb keeps its refraction while scrolling.
+    // liquid thumb keeps its refraction while scrolling. Paint the grouped card background
+    // directly instead of going through Glasmio's per-row ControlLensBackground graph: that
+    // graph allocates mutable state + ModifierLocal nodes per row and shows up as 7ms
+    // composition/apply-change spikes whenever a new row enters the lazy viewport.
     val rowBackground = Modifier
         .fillMaxWidth()
-        .glasmioGroupedListRowBackground(first = entry.first, last = entry.last)
+        .extensionRowBackground(
+            first = entry.first,
+            last = entry.last,
+            showTopSeparator = entry.showTopSeparator,
+        )
     when (item.type) {
         ExtensionItemModel.TYPE_SWITCH -> {
             val switchAppearance = LocalGlassAppearance.current.copy(liquidGlassEnabled = true)
@@ -522,7 +546,7 @@ private fun ExtensionRowView(
                         )
                         onItemClick(item)
                     },
-                    showTopSeparator = entry.showTopSeparator,
+                    showTopSeparator = false,
                     rowClickable = true,
                     switchContentDescription = item.text,
                 )
@@ -538,7 +562,7 @@ private fun ExtensionRowView(
                     onHaptic(ExtensionCenterHost.HAPTIC_TICK)
                     onItemClick(item)
                 },
-                showTopSeparator = entry.showTopSeparator,
+                showTopSeparator = false,
                 titleColor = when {
                     item.red -> colors.destructive
                     item.accent -> accentColor
@@ -546,6 +570,99 @@ private fun ExtensionRowView(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun Modifier.extensionRowBackground(
+    first: Boolean,
+    last: Boolean,
+    showTopSeparator: Boolean,
+): Modifier {
+    val colors = LocalGlassColors.current
+    val fill = colors.elevatedBackground.copy(
+        alpha = LocalGroupedListBackgroundAlpha.current.coerceIn(0f, 1f),
+    )
+    val shape = remember(first, last) { ExtensionRowShape(first, last) }
+    val lensFill = remember(fill) { SolidControlLensBackground(fill) }
+    var result = background(fill, shape)
+    if (showTopSeparator) {
+        val separatorColor = colors.separator
+        result = result.drawBehind {
+            val inset = 20.dp.toPx()
+            val y = 0f
+            drawLine(
+                color = separatorColor,
+                start = Offset(inset, y),
+                end = Offset(size.width - inset, y),
+                strokeWidth = 1.dp.toPx(),
+            )
+        }
+    }
+    return result.modifierLocalProvider(ModifierLocalControlLensBackground) { lensFill }
+}
+
+private val ExtensionGroupedListRadius = 26.dp
+private val ExtensionRegularRowHeight = 52.dp
+private val ExtensionGroupedListShape = ContinuousRoundedRectangle(ExtensionGroupedListRadius)
+
+/** Matches Glasmio's grouped-row slice outline without per-row clip/control-lens nodes. */
+private class ExtensionRowShape(
+    private val first: Boolean,
+    private val last: Boolean,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        if (first && last) {
+            return ExtensionGroupedListShape.createOutline(size, layoutDirection, density)
+        }
+        if (!first && !last) {
+            return Outline.Rectangle(Rect(0f, 0f, size.width, size.height))
+        }
+        if (size.width <= 0f || size.height <= 0f) {
+            return Outline.Rectangle(Rect.Zero)
+        }
+        return with(density) {
+            val groupHeight = maxOf(
+                (ExtensionGroupedListRadius * 4).toPx(),
+                size.height + ExtensionRegularRowHeight.toPx(),
+            )
+            val rowTop = if (first) 0f else groupHeight - size.height
+            val outline = ExtensionGroupedListShape.createOutline(
+                Size(size.width, groupHeight),
+                layoutDirection,
+                this,
+            )
+            val path = Path().apply {
+                addOutline(outline)
+                if (rowTop != 0f) {
+                    translate(Offset(0f, -rowTop))
+                }
+            }
+            Outline.Generic(path)
+        }
+    }
+}
+
+/**
+ * Constant row-fill source for the thumb lens of switches inside the solid grouped list.
+ * Glasmio's per-row ControlLensBackground also paints a constant fill here, but carries
+ * measurable state, coordinate tracking and ModifierLocal consumer chains per row.
+ */
+private class SolidControlLensBackground(
+    private val fill: Color,
+) : ControlLensPaintedBackground {
+    override val container: Backdrop? = null
+    override val isCoordinatesDependent: Boolean = false
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+    ) {
+        drawRect(fill)
     }
 }
 
