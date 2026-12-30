@@ -48,6 +48,9 @@ public final class PageGlassBackdrop {
         this.root = root;
         this.actionBar = actionBar;
         this.resourcesProvider = resourcesProvider;
+        // The ambient layer is recorded into the glass source on every page draw; keep it static
+        // here so an animated drawable never forces continuous full-page backdrop re-recording.
+        ambient.setAnimated(false);
 
         View ambientView = new View(context);
         ambientView.setBackground(ambient);

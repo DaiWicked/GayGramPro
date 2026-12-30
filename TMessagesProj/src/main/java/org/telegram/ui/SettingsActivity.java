@@ -524,14 +524,28 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void onResume() {
         super.onResume();
         restoreAccountsExpanded();
+        if (topBackground != null) {
+            topBackground.setPaused(false);
+        }
         if (contentView != null) {
             updateColors();
         }
     }
 
     @Override
+    public void onPause() {
+        super.onPause();
+        if (topBackground != null) {
+            topBackground.setPaused(true);
+        }
+    }
+
+    @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
+        if (topBackground != null) {
+            topBackground.setAnimated(false);
+        }
 
         getNotificationCenter().removeObserver(this, NotificationCenter.updateInterfaces);
         getNotificationCenter().removeObserver(this, NotificationCenter.starBalanceUpdated);
