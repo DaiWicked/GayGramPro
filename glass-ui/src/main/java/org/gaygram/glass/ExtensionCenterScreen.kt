@@ -84,8 +84,8 @@ import io.github.neoruaa.glasmio.preference.GlasmioPreferenceGroupTitle
 import io.github.neoruaa.glasmio.preference.GlasmioSwitchPreference
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioFlingBehavior
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdgeState
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
+import io.github.neoruaa.glasmio.ui.glasmioGroupedListRowBackground
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
@@ -141,6 +141,10 @@ fun ExtensionCenterScreen(host: ExtensionCenterHost) {
         }
 
         val sections = remember(models) { groupExtensionModels(models) }
+        // Flatten sections into row-level lazy items. Keeping a whole section in one item
+        // composes every row of that section (layout, draw, accessibility semantics and
+        // prefetch cost) even when only one row is visible, which makes scrolling expensive.
+        val entries = remember(sections) { flattenExtensionSections(sections) }
 
         val headerInsets = WindowInsets.statusBars
         val headerTop = headerInsets.asPaddingValues().calculateTopPadding()
@@ -224,27 +228,40 @@ fun ExtensionCenterScreen(host: ExtensionCenterHost) {
                             end = IosPageHorizontalPadding,
                             bottom = contentBottom,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                         flingBehavior = rememberGlasmioFlingBehavior(),
                     ) {
                         items(
-                            items = sections,
-                            key = { section -> section.key },
-                            contentType = { "section" },
-                        ) { section ->
-                            ExtensionSectionView(
-                                section = section,
-                                colors = colors,
-                                accentColor = accentColor,
-                                onItemClick = { item ->
-                                    host.onItemClick(item)
-                                    reloadToken++
-                                },
-                                onHaptic = { type -> host.performHaptic(type) },
-                            )
+                            items = entries,
+                            key = { entry -> entry.key },
+                            contentType = { entry -> entry.contentType },
+                        ) { entry ->
+                            when (entry) {
+                                is ExtensionListEntry.Gap -> {
+                                    Spacer(Modifier.fillMaxWidth().height(14.dp))
+                                }
+                                is ExtensionListEntry.Header -> {
+                                    GlasmioPreferenceGroupTitle(entry.text)
+                                }
+                                is ExtensionListEntry.Row -> {
+                                    ExtensionRowView(
+                                        entry = entry,
+                                        colors = colors,
+                                        accentColor = accentColor,
+                                        onItemClick = { item ->
+                                            host.onItemClick(item)
+                                            reloadToken++
+                                        },
+                                        onHaptic = { type -> host.performHaptic(type) },
+                                    )
+                                }
+                                is ExtensionListEntry.Footer -> {
+                                    GlasmioGroupedTableFooter(entry.text)
+                                }
+                            }
                         }
 
-                        if (sections.isEmpty()) {
+                        if (entries.isEmpty()) {
                             item(key = "extension_empty", contentType = "empty") {
                                 Text(
                                     text = "没有匹配的扩展功能",
@@ -468,75 +485,66 @@ private fun CategoryChips(
 }
 
 @Composable
-private fun ExtensionSectionView(
-    section: ExtensionSection,
+private fun ExtensionRowView(
+    entry: ExtensionListEntry.Row,
     colors: GlassColors,
     accentColor: Color,
     onItemClick: (ExtensionItemModel) -> Unit,
     onHaptic: (Int) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (section.header.isNotEmpty()) {
-            GlasmioPreferenceGroupTitle(section.header)
-        }
-        if (section.rows.isNotEmpty()) {
-            // Rows stay solid; only switches enable the native control-lens shader so the
-            // liquid thumb keeps its refraction while scrolling.
+    val item = entry.item
+    // Rows stay solid; only switches enable the native control-lens shader so the
+    // liquid thumb keeps its refraction while scrolling.
+    val rowBackground = Modifier
+        .fillMaxWidth()
+        .glasmioGroupedListRowBackground(first = entry.first, last = entry.last)
+    when (item.type) {
+        ExtensionItemModel.TYPE_SWITCH -> {
             val switchAppearance = LocalGlassAppearance.current.copy(liquidGlassEnabled = true)
-            GlasmioGroupedList {
-                    section.rows.forEachIndexed { index, item ->
-                        val showTopSeparator = index > 0
-                        when (item.type) {
-                            ExtensionItemModel.TYPE_SWITCH -> {
-                                CompositionLocalProvider(
-                                    LocalGlassAppearance provides switchAppearance
-                                ) {
-                                    GlasmioSwitchPreference(
-                                        title = {
-                                            Text(
-                                                text = item.text,
-                                                style = IosTypography.body,
-                                                color = if (item.red) colors.destructive else colors.content,
-                                            )
-                                        },
-                                        description = item.subtext.takeIf { it.isNotEmpty() },
-                                        checked = item.checked,
-                                        onCheckedChange = { newChecked ->
-                                            onHaptic(
-                                                if (newChecked) ExtensionCenterHost.HAPTIC_TOGGLE_ON
-                                                else ExtensionCenterHost.HAPTIC_TOGGLE_OFF
-                                            )
-                                            onItemClick(item)
-                                        },
-                                        showTopSeparator = showTopSeparator,
-                                        rowClickable = true,
-                                        switchContentDescription = item.text,
-                                    )
-                                }
-                            }
-                            else -> {
-                                GlasmioListRow(
-                                    title = item.text,
-                                    subtitle = item.subtext.takeIf { it.isNotEmpty() },
-                                    detail = item.value.takeIf { it.isNotEmpty() },
-                                    onClick = {
-                                        onHaptic(ExtensionCenterHost.HAPTIC_TICK)
-                                        onItemClick(item)
-                                    },
-                                    showTopSeparator = showTopSeparator,
-                                    titleColor = when {
-                                        item.red -> colors.destructive
-                                        item.accent -> accentColor
-                                        else -> Color.Unspecified
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
+            CompositionLocalProvider(
+                LocalGlassAppearance provides switchAppearance
+            ) {
+                GlasmioSwitchPreference(
+                    modifier = rowBackground,
+                    title = {
+                        Text(
+                            text = item.text,
+                            style = IosTypography.body,
+                            color = if (item.red) colors.destructive else colors.content,
+                        )
+                    },
+                    description = item.subtext.takeIf { it.isNotEmpty() },
+                    checked = item.checked,
+                    onCheckedChange = { newChecked ->
+                        onHaptic(
+                            if (newChecked) ExtensionCenterHost.HAPTIC_TOGGLE_ON
+                            else ExtensionCenterHost.HAPTIC_TOGGLE_OFF
+                        )
+                        onItemClick(item)
+                    },
+                    showTopSeparator = entry.showTopSeparator,
+                    rowClickable = true,
+                    switchContentDescription = item.text,
+                )
+            }
         }
-        if (section.footer.isNotEmpty()) {
-            GlasmioGroupedTableFooter(section.footer)
+        else -> {
+            GlasmioListRow(
+                modifier = rowBackground,
+                title = item.text,
+                subtitle = item.subtext.takeIf { it.isNotEmpty() },
+                detail = item.value.takeIf { it.isNotEmpty() },
+                onClick = {
+                    onHaptic(ExtensionCenterHost.HAPTIC_TICK)
+                    onItemClick(item)
+                },
+                showTopSeparator = entry.showTopSeparator,
+                titleColor = when {
+                    item.red -> colors.destructive
+                    item.accent -> accentColor
+                    else -> Color.Unspecified
+                },
+            )
         }
     }
 }
@@ -607,6 +615,60 @@ private fun drawAmbientGlow(
     )
     canvas.drawCircle(centerX, centerY, radius, paint)
 }
+
+private sealed interface ExtensionListEntry {
+    val key: String
+    val contentType: String
+
+    data class Gap(override val key: String) : ExtensionListEntry {
+        override val contentType: String get() = "gap"
+    }
+
+    data class Header(override val key: String, val text: String) : ExtensionListEntry {
+        override val contentType: String get() = "header"
+    }
+
+    data class Row(
+        override val key: String,
+        val item: ExtensionItemModel,
+        val first: Boolean,
+        val last: Boolean,
+        val showTopSeparator: Boolean,
+    ) : ExtensionListEntry {
+        override val contentType: String
+            get() = if (item.type == ExtensionItemModel.TYPE_SWITCH) "row_switch" else "row"
+    }
+
+    data class Footer(override val key: String, val text: String) : ExtensionListEntry {
+        override val contentType: String get() = "footer"
+    }
+}
+
+private fun flattenExtensionSections(sections: List<ExtensionSection>): List<ExtensionListEntry> =
+    buildList {
+        sections.forEachIndexed { sectionIndex, section ->
+            if (sectionIndex > 0) {
+                add(ExtensionListEntry.Gap("gap_${section.key}"))
+            }
+            if (section.header.isNotEmpty()) {
+                add(ExtensionListEntry.Header("${section.key}_header", section.header))
+            }
+            section.rows.forEachIndexed { rowIndex, item ->
+                add(
+                    ExtensionListEntry.Row(
+                        key = "${section.key}_row_${rowIndex}_${item.id}",
+                        item = item,
+                        first = rowIndex == 0,
+                        last = rowIndex == section.rows.lastIndex,
+                        showTopSeparator = rowIndex > 0,
+                    )
+                )
+            }
+            if (section.footer.isNotEmpty()) {
+                add(ExtensionListEntry.Footer("${section.key}_footer", section.footer))
+            }
+        }
+    }
 
 private data class ExtensionSection(
     val key: String,
