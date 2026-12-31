@@ -132,7 +132,12 @@ fun ExtensionCenterScreen(host: ExtensionCenterHost) {
     val dark = host.isDarkTheme()
     val accentColor = Color(host.getAccentColor())
     val colorScheme = remember(dark, accentColor) { glasmioColorScheme(isDark = dark, accent = accentColor) }
+    val layoutDirection = if (host.isRTL()) LayoutDirection.Rtl else LayoutDirection.Ltr
 
+    // AndroidManifest uses supportsRtl=false (Telegram mirrors native pages manually), so the
+    // platform View layoutDirection is forced to LTR. Provide the direction directly to Compose
+    // so rows, paddings, the back button and the disclosure chevron follow the in-app locale.
+    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
     GlasmioTheme(isDark = dark, colorScheme = colorScheme) {
         val colors = LocalGlassColors.current
         var query by remember { mutableStateOf("") }
@@ -397,6 +402,7 @@ fun ExtensionCenterScreen(host: ExtensionCenterHost) {
                 }
             }
         }
+    }
     }
 }
 
