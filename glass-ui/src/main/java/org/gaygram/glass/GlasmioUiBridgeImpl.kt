@@ -18,6 +18,10 @@ class GlasmioUiBridgeImpl : GlassUiBridge {
 
     override fun createExtensionCenterView(context: Context, host: ExtensionCenterHost): View {
         return ComposeView(context).apply {
+            // The app manifest sets supportsRtl=false and Telegram mirrors native pages by hand.
+            // Propagate the in-app language direction explicitly so Compose rows and the
+            // disclosure chevron follow LocaleController.isRTL.
+            layoutDirection = if (host.isRTL()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent { ExtensionCenterScreen(host) }
         }

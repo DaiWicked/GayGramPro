@@ -26,6 +26,8 @@ public interface ExtensionCenterHost {
 
     boolean isDarkTheme();
 
+    boolean isRTL();
+
     int getBackgroundColor();
 
     int getCardColor();

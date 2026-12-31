@@ -2079,6 +2079,11 @@ public class ExtensionFeaturesActivity extends BaseFragment {
 
     private final class ComposeHost implements ExtensionCenterHost {
         @Override
+        public boolean isRTL() {
+            return LocaleController.isRTL;
+        }
+
+        @Override
         public String getTitle() {
             return getString(R.string.ExtensionFeatures);
         }
