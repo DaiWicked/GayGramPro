@@ -75,6 +75,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.modifier.modifierLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -662,12 +663,14 @@ private fun ExtensionPlainRow(
  */
 @Composable
 private fun ExtensionDisclosureChevron(tint: Color) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(modifier = Modifier.requiredSize(22.dp)) {
-        val strokeWidth = 2.27.dp.toPx()
+        val strokeWidth = 2.35.dp.toPx()
+        val direction = if (isRtl) -1f else 1f
         val path = Path().apply {
-            moveTo(center.x - 3.0.dp.toPx(), center.y - 5.95.dp.toPx())
-            lineTo(center.x + 2.9.dp.toPx(), center.y)
-            lineTo(center.x - 3.0.dp.toPx(), center.y + 5.95.dp.toPx())
+            moveTo(center.x - direction * 2.85.dp.toPx(), center.y - 5.95.dp.toPx())
+            lineTo(center.x + direction * 3.05.dp.toPx(), center.y)
+            lineTo(center.x - direction * 2.85.dp.toPx(), center.y + 5.95.dp.toPx())
         }
         drawPath(
             path = path,
