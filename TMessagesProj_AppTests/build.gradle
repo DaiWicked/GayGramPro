@@ -1,5 +1,4 @@
 apply plugin: 'com.android.application'
-apply plugin: 'kotlin-android'
 
 repositories {
     mavenCentral()
@@ -28,15 +27,18 @@ dependencies {
 }
 
 android {
-    compileSdkVersion 35
-    buildToolsVersion '35.0.0'
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig.applicationId = APP_PACKAGE
 
     sourceSets.main.jniLibs.srcDirs = ['../TMessagesProj/jni/']
     testBuildType "debug"
 
-    lintOptions {
+    lint {
         disable 'MissingTranslation'
         disable 'ExtraTranslation'
         disable 'BlockedPrivateApi'
@@ -47,10 +49,6 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
 
         coreLibraryDesugaringEnabled true
-    }
-
-    kotlinOptions {
-        jvmTarget = "1.8"
     }
 
     signingConfigs {
@@ -77,7 +75,7 @@ android {
             applicationIdSuffix ".web"
             minifyEnabled false
             multiDexEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), '../TMessagesProj/proguard-rules.pro', '../TMessagesProj/proguard-rules-beta.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro', '../TMessagesProj/proguard-rules-beta.pro'
             ndk.debugSymbolLevel = 'FULL'
         }
         standalone {
@@ -87,7 +85,7 @@ android {
             applicationIdSuffix ".web"
             minifyEnabled true
             multiDexEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), '../TMessagesProj/proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
             ndk.debugSymbolLevel = 'FULL'
         }
     }
@@ -104,7 +102,7 @@ android {
     productFlavors {
         afat {
             ndk {
-                abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+                abiFilters.addAll((project.findProperty('GAYGRAM_ABIS') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').toString().split(',') as List)
             }
             ext {
                 abiVersionCode = 9
@@ -117,25 +115,24 @@ android {
 
     defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
 
-    applicationVariants.all { variant ->
-        variant.outputs.all { output ->
-            outputFileName = "app.apk"
-            output.versionCodeOverride = defaultConfig.versionCode * 10 + variant.productFlavors.get(0).abiVersionCode
-        }
-    }
-
-    variantFilter { variant ->
-        def names = variant.flavors*.name
-        if (variant.buildType.name != "release" && !names.contains("afat")) {
-            setIgnore(true)
+    androidComponents {
+        beforeVariants(selector().all()) { variantBuilder ->
+            def names = variantBuilder.productFlavors.collect { it.second }
+            if (variantBuilder.buildType != "release" && !names.contains("afat")) {
+                variantBuilder.enable = false
+            }
         }
     }
 
     defaultConfig {
-        minSdkVersion 26
-        targetSdkVersion 35
+        minSdk {
+            version = release(26)
+        }
+        targetSdk {
+            version = release(37)
+        }
         versionName APP_VERSION_NAME
-        ndkVersion "21.4.7075529"
+        ndkVersion "27.1.12297006"
 
         multiDexEnabled true
 
@@ -143,7 +140,7 @@ android {
 
         externalNativeBuild {
             cmake {
-                version '3.10.2'
+                version '3.22.1'
                 arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-21' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
             }
         }
@@ -157,7 +154,7 @@ android {
     }
     namespace 'org.telegram.messenger.test'
 
-    lintOptions {
+    lint {
         checkReleaseBuilds false
     }
 }

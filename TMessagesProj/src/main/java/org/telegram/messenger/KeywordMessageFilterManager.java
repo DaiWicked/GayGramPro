@@ -32,9 +32,6 @@ public class KeywordMessageFilterManager {
     private static final String PREF_WHITELIST = "keyword_filter_whitelist";
     private static final String PREF_LOGS = "keyword_filter_logs";
 
-    private static final String REMOTE_KEYWORDS_URL = "https://1812652903.v.123pan.cn/1812652903/GY/%E5%B9%BF%E5%91%8A%E9%93%BE%E6%8E%A5%E5%B1%8F%E8%94%BD%E8%AF%8D.txt";
-    private static final String REMOTE_BLOCKED_USERNAMES_URL = "https://1812652903.v.123pan.cn/1812652903/GY/%E7%94%A8%E6%88%B7%E5%B1%8F%E8%94%BD.txt";
-    private static final long REMOTE_REFRESH_INTERVAL_MS = 60 * 60 * 1000L;
     private static final long LOG_RETENTION_SECONDS = 3 * 60 * 60;
     private static final int MAX_LOGS = 100;
 
@@ -171,22 +168,12 @@ public class KeywordMessageFilterManager {
 
     public synchronized boolean isRemoteUpdatesEnabled() {
         ensureLoaded();
-        return remoteUpdatesEnabled;
+        return false;
     }
 
     public synchronized void setRemoteUpdatesEnabled(boolean value) {
         ensureLoaded();
-        if (remoteUpdatesEnabled == value) {
-            return;
-        }
-        remoteUpdatesEnabled = value;
-        preferences.edit().putBoolean(PREF_REMOTE_KEYWORDS_ENABLED, value).apply();
-        if (value) {
-            preferences.edit().putLong(PREF_REMOTE_KEYWORDS_TIME, 0L).putLong(PREF_REMOTE_BLOCKED_USERNAMES_TIME, 0L).apply();
-            maybeRefreshRemoteKeywordsLocked();
-            maybeRefreshRemoteBlockedUsernamesLocked();
-        }
-        notifySettingsChanged();
+        remoteUpdatesEnabled = false;
     }
 
     public synchronized ArrayList<WhitelistDialog> getWhitelistDialogs() {
@@ -433,28 +420,17 @@ public class KeywordMessageFilterManager {
 
     private synchronized void ensureLoaded() {
         if (loaded) {
-            if (remoteUpdatesEnabled) {
-                maybeRefreshRemoteKeywordsLocked();
-                maybeRefreshRemoteBlockedUsernamesLocked();
-            }
             return;
         }
         loaded = true;
         enabled = preferences.getBoolean(PREF_ENABLED, true);
-        remoteUpdatesEnabled = preferences.getBoolean(PREF_REMOTE_KEYWORDS_ENABLED, true);
+        remoteUpdatesEnabled = false;
         loadKeywordsLocked();
-        loadRemoteKeywordsLocked();
-        loadDeletedRemoteKeywordsLocked();
-        loadRemoteBlockedUsernamesLocked();
         loadCustomBlockedUsersLocked();
         loadWhitelistLocked();
         loadLogsLocked();
         if (purgeExpiredLogsLocked()) {
             saveLogsLocked();
-        }
-        if (remoteUpdatesEnabled) {
-            maybeRefreshRemoteKeywordsLocked();
-            maybeRefreshRemoteBlockedUsernamesLocked();
         }
     }
 
@@ -531,128 +507,6 @@ public class KeywordMessageFilterManager {
         } catch (Exception e) {
             FileLog.e(e);
         }
-    }
-
-    private void maybeRefreshRemoteKeywordsLocked() {
-        if (!remoteUpdatesEnabled) {
-            return;
-        }
-        long lastRefreshTime = preferences.getLong(PREF_REMOTE_KEYWORDS_TIME, 0);
-        if (remoteKeywordsLoading || System.currentTimeMillis() - lastRefreshTime < REMOTE_REFRESH_INTERVAL_MS) {
-            return;
-        }
-        remoteKeywordsLoading = true;
-        Utilities.globalQueue.postRunnable(() -> {
-            ArrayList<String> fetched = fetchRemoteKeywords();
-            synchronized (KeywordMessageFilterManager.this) {
-                remoteKeywordsLoading = false;
-                if (!remoteUpdatesEnabled) {
-                    return;
-                }
-                long now = System.currentTimeMillis();
-                try {
-                    SharedPreferences.Editor editor = preferences.edit().putLong(PREF_REMOTE_KEYWORDS_TIME, now);
-                    if (fetched != null) {
-                        remoteKeywords.clear();
-                        remoteKeywords.addAll(fetched);
-                        editor.putString(PREF_REMOTE_KEYWORDS, serializeRemoteKeywordsLocked().toString());
-                    }
-                    editor.apply();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                if (fetched == null) {
-                    return;
-                }
-            }
-            notifySettingsChanged();
-        });
-    }
-
-    private void maybeRefreshRemoteBlockedUsernamesLocked() {
-        if (!remoteUpdatesEnabled) {
-            return;
-        }
-        long lastRefreshTime = preferences.getLong(PREF_REMOTE_BLOCKED_USERNAMES_TIME, 0);
-        if (remoteBlockedUsernamesLoading || System.currentTimeMillis() - lastRefreshTime < REMOTE_REFRESH_INTERVAL_MS) {
-            return;
-        }
-        remoteBlockedUsernamesLoading = true;
-        Utilities.globalQueue.postRunnable(() -> {
-            ArrayList<String> fetched = fetchRemoteBlockedUsernames();
-            synchronized (KeywordMessageFilterManager.this) {
-                remoteBlockedUsernamesLoading = false;
-                if (!remoteUpdatesEnabled) {
-                    return;
-                }
-                long now = System.currentTimeMillis();
-                try {
-                    SharedPreferences.Editor editor = preferences.edit().putLong(PREF_REMOTE_BLOCKED_USERNAMES_TIME, now);
-                    if (fetched != null) {
-                        remoteBlockedUsernames.clear();
-                        remoteBlockedUsernames.addAll(fetched);
-                        editor.putString(PREF_REMOTE_BLOCKED_USERNAMES, serializeRemoteBlockedUsernamesLocked().toString());
-                    }
-                    editor.apply();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                if (fetched == null) {
-                    return;
-                }
-            }
-            notifySettingsChanged();
-        });
-    }
-
-    private ArrayList<String> fetchRemoteKeywords() {
-        return fetchRemoteList(REMOTE_KEYWORDS_URL, false);
-    }
-
-    private ArrayList<String> fetchRemoteBlockedUsernames() {
-        return fetchRemoteList(REMOTE_BLOCKED_USERNAMES_URL, true);
-    }
-
-    private ArrayList<String> fetchRemoteList(String url, boolean usernames) {
-        HttpURLConnection connection = null;
-        try {
-            connection = (HttpURLConnection) new URL(url).openConnection();
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(15000);
-            connection.setUseCaches(false);
-            connection.setRequestProperty("User-Agent", "TelegramAndroid");
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                return null;
-            }
-            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-            BufferedInputStream inputStream = new BufferedInputStream(connection.getInputStream());
-            byte[] buffer = new byte[16 * 1024];
-            int read;
-            while ((read = inputStream.read(buffer)) >= 0) {
-                outputStream.write(buffer, 0, read);
-                if (outputStream.size() > 2 * 1024 * 1024) {
-                    break;
-                }
-            }
-            inputStream.close();
-            String body = outputStream.toString(StandardCharsets.UTF_8.name());
-            ArrayList<String> fetched = new ArrayList<>();
-            String[] lines = body.split("\\r?\\n");
-            for (int i = 0; i < lines.length; i++) {
-                String keyword = usernames ? normalizeUsername(lines[i]) : normalizeKeyword(lines[i]);
-                if (!TextUtils.isEmpty(keyword) && !containsIgnoreCase(fetched, keyword)) {
-                    fetched.add(keyword);
-                }
-            }
-            return fetched;
-        } catch (Exception e) {
-            FileLog.e(e);
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
-        return null;
     }
 
     private void loadWhitelistLocked() {

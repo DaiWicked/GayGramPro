@@ -152,7 +152,7 @@ public class ApplicationLoader extends Application {
                 return packageName;
             }
         }
-        return "app.mango.im";
+        return "org.gaygram.pro";
     }
 
     public static String getAccountType() {
@@ -299,7 +299,6 @@ public class ApplicationLoader extends Application {
         }
 
         SharedConfig.loadConfig();
-        BuiltinProxyController.bootstrap();
         SharedPrefsHelper.init(applicationContext);
 
         ArrayList<Integer> accountsToLoad = new ArrayList<>();
@@ -328,8 +327,6 @@ public class ApplicationLoader extends Application {
         }
         startExtensionAutomationTicker();
         MangoMessageReminderManager.rescheduleAll();
-        ScamProtectionManager.startAutomaticRefresh();
-        BuiltinProxyController.ensureStartupProxyApplied();
         syncProxyWithVpnState(true);
         BuiltinLanguageController.bootstrap();
 
@@ -370,7 +367,6 @@ public class ApplicationLoader extends Application {
                             }
                         }
                     }
-                    MangoAutoJoinChannels.tick();
                     MangoMessageReminderManager.tick();
                     AndroidUtilities.runOnUIThread(this, 5000);
                 }
@@ -446,9 +442,6 @@ public class ApplicationLoader extends Application {
                 super.onActivityStarted(activity);
                 if (wasInBackground) {
                     ensureCurrentNetworkGet(true);
-                    if (applicationInited) {
-                        ScamProtectionManager.startAutomaticRefresh();
-                    }
                 }
             }
         };
@@ -463,8 +456,6 @@ public class ApplicationLoader extends Application {
 
         LauncherIconController.tryFixLauncherIconIfNeeded();
         ProxyRotationController.init();
-        BuiltinProxyController.init();
-        ScamKeywordsUpdateService.schedule();
     }
 
     public static void startPushService() {

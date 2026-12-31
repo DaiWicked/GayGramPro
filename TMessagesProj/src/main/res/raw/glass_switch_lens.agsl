@@ -1,0 +1,217 @@
+uniform shader content;
+
+uniform float2 center;
+uniform float2 halfSize;
+uniform float cornerRadius;
+uniform float thickness;
+uniform float refractIndex;
+uniform float refractIntensity;
+uniform float magnification;
+uniform float4 tintColor;
+uniform float highlightAlpha;
+uniform float lensDensity;
+uniform float lift;
+uniform float materialOpacity;
+uniform float ringOpacity;
+uniform float shadowOpacity;
+uniform float belowAmount;
+uniform float2 trackCenter;
+uniform float2 trackHalf;
+uniform float trackRadius;
+uniform float4 trackColor;
+
+float sdRoundRect(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float2 sdNormal(float2 p) {
+    float d0 = sdRoundRect(p + float2(1.0, 0.0), halfSize, cornerRadius) - sdRoundRect(p, halfSize, cornerRadius);
+    float d1 = sdRoundRect(p + float2(0.0, 1.0), halfSize, cornerRadius) - sdRoundRect(p, halfSize, cornerRadius);
+    return normalize(float2(d0, d1) + float2(1e-4, 1e-4));
+}
+
+float nativeGaussianTail(float value) {
+    float x = clamp(value, -2.0, 2.0);
+    float q = x * x;
+    return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;
+}
+
+float nativeHighlightStrip(float depth, float height, float curvature, float aa) {
+    float u = clamp(depth / max(height, 0.000001), 0.0, 1.0);
+    float profile = mix(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curvature);
+    return profile * clamp(depth / aa + 0.5, 0.0, 1.0)
+        * clamp((height - depth) / aa + 0.5, 0.0, 1.0);
+}
+
+float nativeHighlightAngular(float alignment, float threshold) {
+    return clamp((alignment - threshold) / max(1.0 - threshold, 0.000001), 0.0, 1.0);
+}
+
+float nativeHighlightBias(float coverage, float bias) {
+    return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);
+}
+
+float nativeGlassDisplacement(float signedDistance, float inverseHeight, float signedAmount) {
+    float u = clamp(-signedDistance * inverseHeight, 0.0, 1.0);
+    return signedAmount * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));
+}
+
+float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
+    float height, float angle, float curvature) {
+    float depth = -signedDistance;
+    if (depth < -5.0) return 0.0;
+    float2 normal = gradient;
+    float aa = max(abs(normal.x) + abs(normal.y), 0.0001);
+    float alignment = dot(normal, float2(sin(angle), -cos(angle)));
+    float direct = nativeHighlightStrip(depth, height, curvature, aa);
+    float diffuse = nativeHighlightStrip(depth, height * 8.0, 1.0, aa);
+    float spread = cos(1.3962634015954636);
+    float diffuseSpread = cos(1.3962634015954636 * 0.65);
+    float key = direct * nativeHighlightAngular(alignment, spread);
+    float fill = direct * nativeHighlightAngular(-alignment, spread);
+    float diffuseKey = diffuse * nativeHighlightAngular(alignment, diffuseSpread);
+    float diffuseFill = diffuse * nativeHighlightAngular(-alignment, diffuseSpread);
+    return key + fill + nativeHighlightBias(diffuseKey, 11.333333333333334)
+        + nativeHighlightBias(diffuseFill, 11.333333333333334);
+}
+
+half4 sourceContent(float2 uv) {
+    half4 col = content.eval(uv);
+    float sdT = sdRoundRect(uv - trackCenter, trackHalf, trackRadius);
+    float covT = clamp(0.5 - sdT, 0.0, 1.0);
+    half3 track = half3(trackColor.r, trackColor.g, trackColor.b);
+    col = half4(mix(col.rgb, track, half(covT)), half(1.0));
+    return col;
+}
+
+// SmallVariant below-plane extract warp: the page is displaced inward near the boundary by
+// 50dp at rest, easing to 9dp at full lift, before the Gaussian/sampling stages.
+float2 belowWarp(float2 q) {
+    if (belowAmount <= 0.0) return float2(0.0);
+    float2 lp = q - center;
+    float sdq = sdRoundRect(lp, halfSize, cornerRadius);
+    float2 gq = sdNormal(lp);
+    float h = 36.0 * lensDensity;
+    float depth = -sdq;
+    if (depth <= 0.0 || depth >= h) return float2(0.0);
+    float u = clamp(depth / h, 0.0, 1.0);
+    float rounded = sqrt(max(1.0 - (1.0 - u) * (1.0 - u), 0.0));
+    float aa = max(abs(gq.x) + abs(gq.y), 0.0001);
+    float edge = clamp((sdq + h) / aa + 0.5, 0.0, 1.0);
+    return gq * (1.0 - rounded) * edge * belowAmount;
+}
+
+half4 warpedAt(float2 q) {
+    return sourceContent(q + belowWarp(q));
+}
+
+half4 sampleContent(float2 uv) {
+    float radius = 6.0 * lensDensity * (1.0 - lift);
+    if (radius < 0.35) {
+        return warpedAt(uv);
+    }
+    half4 sum = warpedAt(uv) * half(0.24);
+    float2 ax = float2(radius, 0.0);
+    float2 ay = float2(0.0, radius);
+    sum += warpedAt(uv + ax) * half(0.11);
+    sum += warpedAt(uv - ax) * half(0.11);
+    sum += warpedAt(uv + ay) * half(0.11);
+    sum += warpedAt(uv - ay) * half(0.11);
+    float2 diag = float2(radius * 0.70710678, radius * 0.70710678);
+    sum += warpedAt(uv + diag) * half(0.08);
+    sum += warpedAt(uv - diag) * half(0.08);
+    sum += warpedAt(uv + float2(diag.x, -diag.y)) * half(0.08);
+    sum += warpedAt(uv + float2(-diag.x, diag.y)) * half(0.08);
+    return sum;
+}
+
+half4 vibrantRegular(half4 source, half4 backdrop) {
+    // NativeVibrantColorMatrix.RegularHighlight (native gamma premul transfer)
+    float sa = max(float(backdrop.a), 0.000001);
+    float4 inputColor = float4(float(backdrop.r) / sa, float(backdrop.g) / sa, float(backdrop.b) / sa, sa);
+    float r = 1.1201999187 * inputColor.r - 0.1894000024 * inputColor.g - 0.0189999994 * inputColor.b + 0.1471000016;
+    float g = -0.0562999994 * inputColor.r + 0.9870999455 * inputColor.g - 0.0190999992 * inputColor.b + 0.1471000016;
+    float b = -0.0562999994 * inputColor.r - 0.1893000007 * inputColor.g + 1.1574000120 * inputColor.b + 0.1471000016;
+    float a = clamp(inputColor.a, 0.0, 1.0);
+    float4 result = float4(r * a, g * a, b * a, a) * float(source.a);
+    float ra = max(result.a, 0.000001);
+    float3 straight = float3(result.r / ra, result.g / ra, result.b / ra);
+    straight = clamp(straight, float3(-0.75), float3(1.2));
+    result.rgb = straight * result.a;
+    return half4(half(result.r), half(result.g), half(result.b), half(result.a));
+}
+
+half4 main(float2 fragCoord) {
+    float2 p = fragCoord - center;
+    float sd = sdRoundRect(p, halfSize, cornerRadius);
+    float coverage = clamp(0.5 - sd, 0.0, 1.0);
+    float2 normal = sdNormal(p);
+
+    float dRing = sdRoundRect(p - float2(0.0, 8.0 * lensDensity), halfSize, cornerRadius);
+    float ring = clamp(nativeGaussianTail(dRing / (3.0 * lensDensity) * 0.70710678)
+        - nativeGaussianTail((dRing + 4.0 * lensDensity) / (3.0 * lensDensity) * 0.70710678), 0.0, 1.0) * ringOpacity;
+    float dShadow = sdRoundRect(p - float2(0.0, 7.0 * lensDensity), halfSize, cornerRadius);
+    float shadow = nativeGaussianTail(dShadow / (8.0 * lensDensity)) * shadowOpacity;
+
+    if (coverage <= 0.0 && ring <= 0.001 && shadow <= 0.001) {
+        return half4(0.0);
+    }
+
+    float2 uv = fragCoord;
+    if (sd < 0.0) {
+        float fullH = max(halfSize.y * 2.0, 0.001);
+        float innerHeight = 0.18 * fullH * lift;
+        float innerAmount = -0.3 * fullH * lift;
+        float innerDisplacement = nativeGlassDisplacement(sd, 1.0 / max(innerHeight, 0.0001), innerAmount);
+        uv = fragCoord + normal * innerDisplacement;
+    }
+
+    half4 sampled = sampleContent(uv);
+    half3 faceRgb = sampled.rgb;
+    half luma = dot(faceRgb, half3(0.2126, 0.7152, 0.0722));
+    faceRgb += half3(0.1, 0.1, 0.1) * (half(1.0) - luma) * half(materialOpacity);
+    half4 face = half4(faceRgb, half(1.0));
+
+    half4 original = sourceContent(fragCoord);
+    half3 originalFace = original.rgb + half3(0.1, 0.1, 0.1) * (half(1.0) - dot(original.rgb, half3(0.2126, 0.7152, 0.0722))) * half(materialOpacity);
+
+    // background masks: key strip near the vertical ends (casdf key is added later)
+    float aa = max(abs(normal.x) + abs(normal.y), 0.0001);
+    float strip = nativeHighlightStrip(-(sd - (2.0 / 3.0) * lensDensity), lensDensity, 0.75, aa);
+    float keyThreshold = -0.5;
+    float key = strip * (nativeHighlightAngular(normal.x, keyThreshold)
+        + nativeHighlightAngular(-normal.x, keyThreshold)) * materialOpacity;
+
+    half4 shadowResult = half4(0.0, 0.0, 0.0, half(shadow));
+    half4 covered = mix(shadowResult, face, half(coverage));
+    covered.rgb *= half(1.0 - ring);
+    covered.a = covered.a * half(1.0 - ring) + half(ring);
+
+    // nativeGlassBackgroundCompletion (colorBias = -0.3)
+    if (key > 0.000001) {
+        float alpha = float(covered.a);
+        float3 color = float3(covered.rgb);
+        float3 orig3 = float3(original.rgb);
+        float3 origFace = float3(originalFace);
+        if (alpha < 1.0) {
+            float3 corrected = min(origFace, orig3);
+            float3 completion = mix(orig3, corrected, materialOpacity * key);
+            color += (1.0 - alpha) * completion;
+        }
+        color *= 1.0 - 0.3 * key * (3.0 - 2.0 * color);
+        float extAlpha = alpha + (1.0 - alpha) * key;
+        if (alpha < 1.0) color -= (1.0 - extAlpha) * orig3;
+        covered = half4(half3(color), half(extAlpha));
+    }
+
+    // foreground casdf key/fill highlight with vibrant color matrix
+    float highlightMask = nativeCasdfHighlightCoverage(sd, normal, lensDensity, 0.0, 0.75) * lift;
+    if (highlightMask > 0.0) {
+        half4 mask = half4(0.0, 0.0, 0.0, half(highlightMask));
+        half4 vibrant = vibrantRegular(mask, covered);
+        covered = half4(vibrant.rgb + covered.rgb * (half(1.0) - vibrant.a),
+            vibrant.a + covered.a * (half(1.0) - vibrant.a));
+    }
+    return covered;
+}

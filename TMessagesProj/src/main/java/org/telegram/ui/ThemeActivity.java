@@ -132,6 +132,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private ListAdapter listAdapter;
     private RecyclerListView listView;
+    private org.telegram.ui.Components.liquid.PageGlassBackdrop pageGlassBackdrop;
     @SuppressWarnings("FieldCanBeLocal")
     private LinearLayoutManager layoutManager;
     private ThemesHorizontalListCell themesHorizontalListCell;
@@ -1188,6 +1189,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             updateMenuItem();
             checkCurrentDayNight();
+            if (actionBar != null) {
+                actionBar.updateColors();
+            }
+            if (pageGlassBackdrop != null) {
+                pageGlassBackdrop.updateAmbientColors();
+            }
+            if (fragmentView != null) {
+                fragmentView.invalidate();
+            }
         } else if (id == NotificationCenter.emojiPreviewThemesChanged) {
             if (themeListRow2 >= 0) {
                 listAdapter.notifyItemChanged(themeListRow2);
@@ -1359,7 +1369,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         listAdapter = new ListAdapter(context);
 
-        FrameLayout frameLayout = new FrameLayout(context);
+        FrameLayout frameLayout = new FrameLayout(context) {
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                if (pageGlassBackdrop != null) {
+                    pageGlassBackdrop.recordSource();
+                }
+                super.dispatchDraw(canvas);
+            }
+        };
         frameLayout.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
         fragmentView = frameLayout;
 
@@ -1371,6 +1389,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         actionBar.setAdaptiveBackground(listView);
+        pageGlassBackdrop = new org.telegram.ui.Components.liquid.PageGlassBackdrop(context, frameLayout, listView, actionBar, getResourceProvider());
+        if (pageGlassBackdrop.getSource() != null) {
+            org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory backGlassFactory =
+                    new org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory(pageGlassBackdrop.getSource());
+            backGlassFactory.setLiquidGlassEffectAllowed(org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS));
+            backGlassFactory.setSourceRootView(new org.telegram.ui.Components.chat.ViewPositionWatcher(frameLayout), frameLayout);
+            actionBar.setBackButtonGlassFactory(backGlassFactory,
+                    org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.topPanel(getResourceProvider()));
+        }
         listView.setOnItemClickListener((view, position, x, y) -> {
             if (position == enableAnimationsRow) {
                 SharedPreferences preferences = MessagesController.getGlobalMainSettings();
@@ -1828,6 +1855,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void onResume() {
         super.onResume();
+        if (pageGlassBackdrop != null) {
+            pageGlassBackdrop.updateAmbientColors();
+        }
         if (listAdapter != null) {
             updateRows(true);
         }

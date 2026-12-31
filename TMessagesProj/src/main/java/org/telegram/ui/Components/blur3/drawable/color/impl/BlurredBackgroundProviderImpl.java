@@ -24,11 +24,11 @@ public class BlurredBackgroundProviderImpl {
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTabs, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
             })
-            .setStrokeColorTop(0x11000000, 0x06FFFFFF)
-            .setStrokeColorBottom(0x20000000, 0x11FFFFFF)
-            .setShadowColor(0x20000000, 0x04FFFFFF)
-            .setShadowLayer(dpf2(2.667f), 0, dpf2(0.85f))
-            .setStrokeWidth(dpf2(0.4f), dpf2(0.4f))
+            .setStrokeColorTop(0x30FFFFFF, 0x22FFFFFF)
+            .setStrokeColorBottom(0x1C000000, 0x12FFFFFF)
+            .setShadowColor(0x24000000, 0x38000000)
+            .setShadowLayer(dpf2(3.5f), 0, dpf2(1f))
+            .setStrokeWidth(dpf2(0.6f), dpf2(0.6f))
             .build();
     }
 
@@ -40,11 +40,11 @@ public class BlurredBackgroundProviderImpl {
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
             })
-            .setStrokeColorTop(0x17000000, 0x17FFFFFF)
-            .setStrokeColorBottom(0x17000000, 0x17FFFFFF)
-            .setShadowColor(0x26000000, 0x04FFFFFF)
-            .setShadowLayer(dpf2(10 / 3f), 0, dpf2(2 / 3f))
-            .setStrokeWidth(dpf2(0.4f), dpf2(0.4f))
+            .setStrokeColorTop(0x22000000, 0x26FFFFFF)
+            .setStrokeColorBottom(0x18000000, 0x12FFFFFF)
+            .setShadowColor(0x28000000, 0x30000000)
+            .setShadowLayer(dpf2(3.5f), 0, dpf2(0.7f))
+            .setStrokeWidth(dpf2(0.6f), dpf2(0.6f))
             .build();
     }
 
@@ -85,11 +85,11 @@ public class BlurredBackgroundProviderImpl {
                     final int colorBg = Theme.getColor(Theme.key_chat_topPanelBackground, r);
                     return Theme.multAlpha(colorBg, alpha);
                 })
-                .setStrokeColorTop(0xFFFFFFFF, 0x28FFFFFF)
-                .setStrokeColorBottom(0xFFFFFFFF, 0x14FFFFFF)
-                .setShadowColor(0x20000000, 0)
-                //.setShadowLayer(dpf2(10 / 3f), 0, dpf2(2 / 3f))
-                .setStrokeWidth(dpf2(0.5f), dpf2(0.5f))
+                .setStrokeColorTop(0xCCFFFFFF, 0x38FFFFFF)
+                .setStrokeColorBottom(0x80FFFFFF, 0x1AFFFFFF)
+                .setShadowColor(0x24000000, 0x28000000)
+                .setShadowLayer(dpf2(10 / 3f), 0, dpf2(2 / 3f))
+                .setStrokeWidth(dpf2(0.65f), dpf2(0.65f))
                 .build();
     }
 

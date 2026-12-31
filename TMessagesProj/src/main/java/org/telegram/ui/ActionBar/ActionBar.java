@@ -87,6 +87,13 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
     public ImageView backButtonImageView;
     private BackupImageView avatarSearchImageView;
     private Drawable backButtonDrawable;
+    private Drawable backButtonGlassDrawable;
+    private org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory backButtonGlassFactory;
+    private org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider backButtonGlassProvider;
+    private Drawable backButtonBlurredGlassDrawable;
+    private org.telegram.ui.Components.liquid.GlassBackButtonFeedback backButtonFeedback;
+    private org.telegram.ui.Components.liquid.GlassPressGlowDrawable backButtonPressGlow;
+    private org.telegram.ui.Components.liquid.GlasmioPressGlowDrawable backButtonGlassGlowDrawable;
     private final SimpleTextView[] titleTextView = new SimpleTextView[2];
     private SimpleTextView subtitleTextView;
     private SimpleTextView additionalSubtitleTextView;
@@ -194,9 +201,30 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
         }
         backButtonImageView = new ImageView(getContext());
         backButtonImageView.setScaleType(ImageView.ScaleType.CENTER);
-        backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsBackgroundColor));
+        setBackButtonBackground(itemsBackgroundColor);
         backButtonImageView.setPadding(dp(1), 0, 0, 0);
         addView(backButtonImageView, LayoutHelper.createFrame(54, 54, Gravity.LEFT | Gravity.TOP));
+        backButtonPressGlow = new org.telegram.ui.Components.liquid.GlassPressGlowDrawable();
+        backButtonImageView.setForeground(backButtonPressGlow);
+        backButtonFeedback = new org.telegram.ui.Components.liquid.GlassBackButtonFeedback(backButtonImageView,
+                (press, glow, dissipation, touchX, touchY, dark) -> {
+                    if (backButtonBlurredGlassDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) {
+                        ((org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) backButtonBlurredGlassDrawable).setPressProgress(press);
+                    }
+                    if (backButtonGlassDrawable instanceof org.telegram.ui.Components.GlassBackButtonDrawable) {
+                        ((org.telegram.ui.Components.GlassBackButtonDrawable) backButtonGlassDrawable).setPressProgress(press);
+                    }
+                    if (backButtonGlassGlowDrawable != null
+                            && backButtonImageView != null
+                            && backButtonImageView.getBackground() == backButtonGlassGlowDrawable) {
+                        backButtonGlassGlowDrawable.setGlow(glow, dissipation, touchX, touchY, dark);
+                    } else if (backButtonPressGlow != null) {
+                        backButtonPressGlow.setState(glow, dissipation, touchX, touchY, dark);
+                    }
+                    if (backButtonImageView != null) {
+                        backButtonImageView.invalidate();
+                    }
+                });
 
         backButtonImageView.setOnClickListener(v -> {
             if (!actionModeVisible && isSearchFieldVisible) {
@@ -208,6 +236,60 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
             }
         });
         backButtonImageView.setContentDescription(LocaleController.getString(R.string.AccDescrGoBack));
+    }
+
+    public void setBackButtonGlassFactory(
+            org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory factory,
+            org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider provider) {
+        backButtonGlassFactory = factory;
+        backButtonGlassProvider = provider;
+        backButtonBlurredGlassDrawable = null;
+        if (backButtonImageView != null) {
+            setBackButtonBackground(itemsBackgroundColor);
+        }
+    }
+
+    private void setBackButtonBackground(int selectorColor) {
+        if (backButtonImageView == null) {
+            return;
+        }
+        // Glasmio back button uses its own press glow / lift instead of the rectangular legacy selector.
+        if (backButtonGlassFactory != null && android.os.Build.VERSION.SDK_INT >= 33) {
+            if (backButtonBlurredGlassDrawable == null) {
+                org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable glass =
+                        backButtonGlassFactory.create(backButtonImageView, backButtonGlassProvider);
+                if (glass != null) {
+                    glass.setRadius(dp(22));
+                    backButtonBlurredGlassDrawable = glass;
+                }
+            }
+            if (backButtonBlurredGlassDrawable != null) {
+                if (backButtonBlurredGlassDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) {
+                    ((org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) backButtonBlurredGlassDrawable).updateColors();
+                }
+                android.graphics.drawable.LayerDrawable layer = new android.graphics.drawable.LayerDrawable(
+                        new Drawable[]{backButtonBlurredGlassDrawable});
+                final int inset = dp(5);
+                layer.setLayerInset(0, inset, inset, inset, inset);
+                if (backButtonGlassGlowDrawable == null) {
+                    backButtonGlassGlowDrawable = new org.telegram.ui.Components.liquid.GlasmioPressGlowDrawable();
+                }
+                backButtonGlassGlowDrawable.setContent(layer, inset);
+                backButtonImageView.setForeground(null);
+                backButtonImageView.setBackgroundDrawable(backButtonGlassGlowDrawable);
+                return;
+            }
+        }
+        if (backButtonGlassGlowDrawable != null) {
+            backButtonGlassGlowDrawable.clearGlow();
+        }
+        if (backButtonImageView != null && backButtonPressGlow != null) {
+            backButtonImageView.setForeground(backButtonPressGlow);
+        }
+        if (backButtonGlassDrawable == null) {
+            backButtonGlassDrawable = new org.telegram.ui.Components.GlassBackButtonDrawable();
+        }
+        backButtonImageView.setBackgroundDrawable(backButtonGlassDrawable);
     }
 
     public Drawable getBackButtonDrawable() {
@@ -827,7 +909,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
                 if (drawable instanceof BackDrawable) {
                     ((BackDrawable) drawable).setRotation(1, true);
                 }
-                backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsActionModeBackgroundColor));
+                setBackButtonBackground(itemsActionModeBackgroundColor);
             }
         } else {
             actionMode.setAlpha(1.0f);
@@ -891,7 +973,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
                 if (drawable instanceof BackDrawable) {
                     ((BackDrawable) drawable).setRotation(1, false);
                 }
-                backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsActionModeBackgroundColor));
+                setBackButtonBackground(itemsActionModeBackgroundColor);
             }
         }
     }
@@ -1001,7 +1083,7 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
             if (drawable instanceof BackDrawable) {
                 ((BackDrawable) drawable).setRotation(0, true);
             }
-            backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsBackgroundColor));
+            setBackButtonBackground(itemsBackgroundColor);
         }
     }
 
@@ -1646,18 +1728,14 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
         if (isActionMode) {
             itemsActionModeBackgroundColor = color;
             if (actionModeVisible) {
-                if (backButtonImageView != null) {
-                    backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsActionModeBackgroundColor));
-                }
+                setBackButtonBackground(itemsActionModeBackgroundColor);
             }
             if (actionMode != null) {
                 actionMode.updateItemsBackgroundColor();
             }
         } else {
             itemsBackgroundColor = color;
-            if (backButtonImageView != null) {
-                backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsBackgroundColor));
-            }
+            setBackButtonBackground(itemsBackgroundColor);
             if (menu != null) {
                 menu.updateItemsBackgroundColor();
             }
@@ -2000,6 +2078,12 @@ public class ActionBar extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         adaptive_updateColor();
+        if (backButtonBlurredGlassDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) {
+            ((org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) backButtonBlurredGlassDrawable).updateColors();
+            if (backButtonImageView != null) {
+                backButtonImageView.invalidate();
+            }
+        }
         if (additionalSubTitleOverlayContainer != null) {
             additionalSubTitleOverlayContainer.updateColors();
         }

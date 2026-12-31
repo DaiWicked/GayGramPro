@@ -116,7 +116,6 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             VIEW_TYPE_GRAY_SECTION = 20,
             VIEW_TYPE_FORWARD_TO_STORIES_CELL = 21;
 
-    private static final String REMOTE_PINNED_DIALOGS_URL = "https://1812652903.v.123pan.cn/1812652903/JY/DJ.txt";
     private static final String PREF_REMOTE_PINNED_DIALOGS = "remote_pinned_dialogs_links";
     private static final String PREF_PINNED_DIALOG_DISMISSED_PREFIX = "remote_pinned_dialog_dismissed_until_";
     private static final long REMOTE_PINNED_DIALOGS_FETCH_THROTTLE_MS = 60_000L;
@@ -464,8 +463,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 return;
             }
             pinnedDialogsCacheLoaded = true;
-            String cachedText = MessagesController.getGlobalMainSettings().getString(PREF_REMOTE_PINNED_DIALOGS,
-                    "https://t.me/" + org.telegram.messenger.ForcedRecentSearchConfig.DEFAULT_USERNAME);
+            String cachedText = MessagesController.getGlobalMainSettings().getString(PREF_REMOTE_PINNED_DIALOGS, "");
             applyPinnedDialogLinksLocked(cachedText, false);
         }
     }
@@ -482,53 +480,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     }
 
     private static String downloadPinnedDialogsText() {
-        HttpURLConnection connection = null;
-        InputStream inputStream = null;
-        ByteArrayOutputStream outputStream = null;
-        try {
-            connection = (HttpURLConnection) new URL(REMOTE_PINNED_DIALOGS_URL).openConnection();
-            connection.setInstanceFollowRedirects(true);
-            connection.setConnectTimeout(5000);
-            connection.setReadTimeout(5000);
-            connection.setUseCaches(false);
-            connection.setRequestProperty("User-Agent", "TelegramPinnedDialogs/1.0");
-            int responseCode = connection.getResponseCode();
-            if (responseCode != HttpURLConnection.HTTP_OK && responseCode != HttpURLConnection.HTTP_ACCEPTED) {
-                return null;
-            }
-            inputStream = connection.getInputStream();
-            outputStream = new ByteArrayOutputStream();
-            byte[] buffer = new byte[1024];
-            int read;
-            while ((read = inputStream.read(buffer)) != -1) {
-                if (outputStream.size() + read > 64 * 1024) return null;
-                outputStream.write(buffer, 0, read);
-            }
-            String text = outputStream.toString("UTF-8");
-            if (text != null && text.startsWith("\uFEFF")) {
-                text = text.substring(1);
-            }
-            return text;
-        } catch (Throwable e) {
-            FileLog.e(e);
-            return null;
-        } finally {
-            try {
-                if (inputStream != null) {
-                    inputStream.close();
-                }
-            } catch (Exception ignore) {
-            }
-            try {
-                if (outputStream != null) {
-                    outputStream.close();
-                }
-            } catch (Exception ignore) {
-            }
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
+        return null;
     }
 
     private static void ensurePinnedDialogLinksLoaded(int currentAccount) {

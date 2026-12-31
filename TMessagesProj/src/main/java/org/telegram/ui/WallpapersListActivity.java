@@ -281,20 +281,6 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             R.string.White
     };
 
-    private static final int[][] MANGO_WALLPAPERS = new int[][]{
-            new int[]{R.drawable.mango_wallpaper_01, R.drawable.mango_wallpaper_01_thumb},
-            new int[]{R.drawable.mango_wallpaper_02, R.drawable.mango_wallpaper_02_thumb},
-            new int[]{R.drawable.mango_wallpaper_03, R.drawable.mango_wallpaper_03_thumb},
-            new int[]{R.drawable.mango_wallpaper_04, R.drawable.mango_wallpaper_04_thumb},
-            new int[]{R.drawable.mango_wallpaper_05, R.drawable.mango_wallpaper_05_thumb},
-            new int[]{R.drawable.mango_wallpaper_06, R.drawable.mango_wallpaper_06_thumb},
-            new int[]{R.drawable.mango_wallpaper_07, R.drawable.mango_wallpaper_07_thumb},
-            new int[]{R.drawable.mango_wallpaper_08, R.drawable.mango_wallpaper_08_thumb},
-            new int[]{R.drawable.mango_wallpaper_09, R.drawable.mango_wallpaper_09_thumb},
-            new int[]{R.drawable.mango_wallpaper_10, R.drawable.mango_wallpaper_10_thumb},
-            new int[]{R.drawable.mango_wallpaper_11, R.drawable.mango_wallpaper_11_thumb}
-    };
-
     public final static int TYPE_ALL = 0;
     public final static int TYPE_COLOR = 1;
     public final static int TYPE_CHANNEL_PATTERNS = 2;
@@ -1445,7 +1431,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 }
                 wallPapers.add(0, addedColorWallpaper);
             } else {
-                    if (themeInfo.overrideWallpaper != null && !allWallPapersDict.containsKey(selectedBackgroundSlug) && !isBuiltInWallpaperSlug(selectedBackgroundSlug) && !CustomWallpaperStore.containsWallpaper(selectedBackgroundSlug)) {
+                    if (themeInfo.overrideWallpaper != null && !allWallPapersDict.containsKey(selectedBackgroundSlug) && !CustomWallpaperStore.containsWallpaper(selectedBackgroundSlug)) {
                         addedFileWallpaper = new FileWallpaper(selectedBackgroundSlug, new File(ApplicationLoader.getFilesDirFixed(), themeInfo.overrideWallpaper.fileName), new File(ApplicationLoader.getFilesDirFixed(), themeInfo.overrideWallpaper.originalFileName));
                         wallPapers.add(themeWallpaper != null ? 1 : 0, addedFileWallpaper);
                     }
@@ -1486,12 +1472,6 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     private void addBuiltInWallpapers() {
         if (builtInWallpapers == null) {
             builtInWallpapers = new ArrayList<>();
-            for (int a = 0; a < MANGO_WALLPAPERS.length; a++) {
-                builtInWallpapers.add(new FileWallpaper("mango_wallpaper_" + (a + 1), MANGO_WALLPAPERS[a][0], MANGO_WALLPAPERS[a][1]));
-            }
-        }
-        for (int a = builtInWallpapers.size() - 1; a >= 0; a--) {
-            wallPapers.add(0, builtInWallpapers.get(a));
         }
         if (currentType == TYPE_ALL) {
             ArrayList<File> customWallpapers = CustomWallpaperStore.getWallpapers();
@@ -1500,10 +1480,6 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 wallPapers.add(0, new FileWallpaper(CustomWallpaperStore.slugForFile(file), file, file));
             }
         }
-    }
-
-    private boolean isBuiltInWallpaperSlug(String slug) {
-        return slug != null && slug.startsWith("mango_wallpaper_");
     }
 
     private void updateRows() {

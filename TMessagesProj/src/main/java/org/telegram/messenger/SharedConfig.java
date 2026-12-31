@@ -117,7 +117,6 @@ public class SharedConfig {
     public static final int AUTO_REACTION_TARGET_INCOMING = 0;
     public static final int AUTO_REACTION_TARGET_OUTGOING = 1;
     public static final int AUTO_REACTION_TARGET_BOTH = 2;
-    public static final String CHANNEL_FEED_URL = "https://1812652903.v.123pan.cn/1812652903/GY/PDL.txt";
 
     /**
      * V2: Ping and check time serialized

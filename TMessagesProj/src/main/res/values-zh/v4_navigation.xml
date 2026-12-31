@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="BuiltinProxyVisibleName">内置 · %1$s</string>
     <string name="ChannelBatchLeaveTitle">批量退出频道</string>
     <string name="ChannelBatchLeaveInfo">选择频道或群组，确认后依次退出，包含已归档会话。自己创建的频道或群组需先转让所有权，此处不可选择。</string>
     <string name="ChannelBatchLeaveScope">显示范围</string>

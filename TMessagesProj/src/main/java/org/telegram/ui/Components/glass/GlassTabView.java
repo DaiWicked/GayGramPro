@@ -7,10 +7,12 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -57,6 +59,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private BackupImageView backupImageView;
     private Theme.ResourcesProvider resourcesProvider;
     private final Paint paintCounterBackground = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint selectedHighlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint selectedStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private LinearGradient selectedHighlightGradient;
+    private int selectedHighlightHeight;
+    private boolean selectedHighlightDark;
     private final AnimatedTextView.AnimatedTextDrawable counter;
 
     private static final int ANIMATOR_ID_IS_SELECTED = 0;
@@ -78,6 +85,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public GlassTabView(@NonNull Context context) {
         super(context);
+        selectedStrokePaint.setStyle(Paint.Style.STROKE);
         imageView = new RLottieImageView(context);
         addView(imageView, LayoutHelper.createFrame(44, 44, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, -6, 0, 0));
 
@@ -144,14 +152,27 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();
         if (selectedFactor > 0) {
             final float alpha = AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(selectedFactor);
+            final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
 
-            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, 0.09f * alpha));
+            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, (isDark ? 0.22f : 0.14f) * alpha));
             tmpRectF.set(0, 0, viewWidth, getHeight());
             final float r = Math.min(tmpRectF.width(), tmpRectF.height()) / 2f;
             final float s = lerp(0.6f, 1, selectedFactor) * MathUtils.clamp(attachScale, 0, 1);
             canvas.save();
             canvas.scale(s, s, tmpRectF.centerX(), tmpRectF.centerY());
             canvas.drawRoundRect(tmpRectF, r, r, paintCounterBackground);
+
+            ensureSelectedHighlight((int) tmpRectF.height(), isDark);
+            if (selectedHighlightGradient != null) {
+                selectedHighlightPaint.setShader(selectedHighlightGradient);
+                selectedHighlightPaint.setAlpha(Math.round(255 * alpha));
+                canvas.drawRoundRect(tmpRectF, r, r, selectedHighlightPaint);
+            }
+            final int strokeColor = isDark ? 0x24FFFFFF : 0x1A000000;
+            selectedStrokePaint.setColor(strokeColor);
+            selectedStrokePaint.setAlpha(Math.round(Color.alpha(strokeColor) * alpha));
+            selectedStrokePaint.setStrokeWidth(dp(0.6f));
+            canvas.drawRoundRect(tmpRectF, r, r, selectedStrokePaint);
             canvas.restore();
         }
 
@@ -206,6 +227,19 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
         if (saveLayer) {
             canvas.restore();
+        }
+    }
+
+    private void ensureSelectedHighlight(int height, boolean dark) {
+        if (height <= 0) {
+            return;
+        }
+        if (selectedHighlightGradient == null || selectedHighlightHeight != height || selectedHighlightDark != dark) {
+            final int topColor = dark ? 0x24FFFFFF : 0x40FFFFFF;
+            selectedHighlightGradient = new LinearGradient(0, 0, 0, height,
+                    new int[]{topColor, 0x00FFFFFF}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+            selectedHighlightHeight = height;
+            selectedHighlightDark = dark;
         }
     }
 

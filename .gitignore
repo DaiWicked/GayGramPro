@@ -14,3 +14,6 @@ TMessagesProj_AppHockeyApp/afat/
 TMessagesProj_AppStandalone/afat/
 TMessagesProj_AppHuawei/afat/
 Glasmio/
+
+TMessagesProj/config/release.keystore
+TMessagesProj_App/google-services.json

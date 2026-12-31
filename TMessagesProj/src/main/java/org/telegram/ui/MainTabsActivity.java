@@ -287,6 +287,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 if (viewPager.isManualScrolling() || viewPager.isTouch()) {
                     return;
                 }
+                org.telegram.ui.haptics.HapticManager.perform(v, org.telegram.ui.haptics.HapticIntent.TICK);
                 if (position == POSITION_UNIFIED_INBOX && !CrossAccountInboxActivity.isEnabled(currentAccount)) {
                     return;
                 }

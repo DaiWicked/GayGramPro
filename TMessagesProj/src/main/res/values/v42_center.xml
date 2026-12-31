@@ -11,7 +11,7 @@
     <string name="MangoSearchEmpty">No matching settings</string>
     <string name="MangoSearchResults">Search results · All categories</string>
     <string name="MangoRecentSettings">Recent setting changes</string>
-    <string name="MangoRecentSettingsInfo">The last 200 Mango setting changes. Tap a record to restore its previous value. Global settings affect all accounts.</string>
+    <string name="MangoRecentSettingsInfo">The last 200 GayGramPro setting changes. Tap a record to restore its previous value. Global settings affect all accounts.</string>
     <string name="MangoHistoryEmpty">No setting changes yet</string>
     <string name="MangoRestoreChange">Restore previous value</string>
     <string name="MangoRestoreChangeInfo">%1$s\n%2$s → %3$s\n\nThe setting will become: %2$s</string>
@@ -20,14 +20,13 @@
     <string name="MangoValueDefault">Default</string>
     <string name="MangoResetSettings">Reset behavior and extension settings</string>
     <string name="MangoResetFirst">Step 1: Review reset scope</string>
-    <string name="MangoResetFirstInfo">Restore Mango behavior switches, appearance, message actions, notification sounds and media preferences, and disable daily tasks and automatic replies.\nKeep accounts, messages, files, tags, task contents and proxy credentials. Shared device settings affect other accounts.</string>
+    <string name="MangoResetFirstInfo">Restore GayGramPro behavior switches, appearance, message actions, notification sounds and media preferences, and disable daily tasks and automatic replies.\nKeep accounts, messages, files, tags, task contents and proxy credentials. Shared device settings affect other accounts.</string>
     <string name="MangoResetSecond">Step 2: Reset settings</string>
     <string name="MangoResetSecondInfo">Confirm again: restore defaults now and stop automatic tasks. Change history is kept so individual settings can be restored.</string>
     <string name="MangoResetContinue">Continue</string>
     <string name="MangoResetNow">Reset now</string>
     <string name="MangoResetDone">Settings reset</string>
     <string name="MangoNotificationRules">Keyword notification rules</string>
-    <string name="MangoScamUsers">User and channel risk list</string>
     <string name="MangoSettingsSubtitle">Categories · Search · Reversible changes</string>
     <string name="MangoSearchPage">Open settings page: %1$s</string>
     <string name="MangoStandardSettings">More app settings</string>

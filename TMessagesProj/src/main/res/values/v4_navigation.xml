@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="BuiltinProxyVisibleName">Built-in · %1$s</string>
     <string name="ChannelBatchLeaveTitle">Batch leave channels</string>
     <string name="ChannelBatchLeaveInfo">Select channels or groups, then confirm once to leave. Archived chats are included. Owned chats require ownership transfer first and cannot be selected here.</string>
     <string name="ChannelBatchLeaveScope">Show</string>

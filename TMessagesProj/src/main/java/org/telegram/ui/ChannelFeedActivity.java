@@ -219,32 +219,7 @@ public class ChannelFeedActivity extends BaseFragment implements MainTabsActivit
                 seenUrls.add(entry.url);
                 loaded.add(entry);
             }
-            try {
-                URL url = new URL(SharedConfig.CHANNEL_FEED_URL);
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setConnectTimeout(12000);
-                connection.setReadTimeout(12000);
-                connection.setUseCaches(false);
-                BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), "UTF-8"));
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    ChannelEntry entry = parseEntry(line);
-                    if (entry == null || seenUrls.contains(entry.url)) {
-                        continue;
-                    }
-                    seenUrls.add(entry.url);
-                    loaded.add(entry);
-                }
-                reader.close();
-            } catch (Exception e) {
-                FileLog.e(e);
-                error = getString(R.string.ChannelFeedLoadFailed);
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
-            }
-            String finalError = error;
+            String finalError = null;
             AndroidUtilities.runOnUIThread(() -> {
                 if (generation != loadGeneration) {
                     return;
